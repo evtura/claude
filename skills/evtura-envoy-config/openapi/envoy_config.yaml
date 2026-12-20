@@ -1,0 +1,913 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info: 
+  title: Envoy configuration management API
+  description: >-
+    Manage envoy configuration objects and their deployment to envoy nodes.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+  version: 1.0.0
+servers:
+  - url: /api/v1/envoy
+    
+paths:
+  /configs:
+    get:
+      description: List all configurations user has access to
+      parameters:
+        - $ref: './common.yaml#/components/parameters/workspace'
+        - $ref: './common.yaml#/components/parameters/offset'
+        - $ref: './common.yaml#/components/parameters/limit'
+        - $ref: './common.yaml#/components/parameters/orderBy'
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of configurations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create new configuration. Queued rather than applied
+        synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status; once done, fetch
+        the config itself for the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUserProvidedPost'
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}:
+    get:
+      description: Get the specified resource
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Successfully returned the specified config.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Config"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the specified resource. Queued rather than
+        applied synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUserProvidedPut'
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the config via an RFC 7396 JSON Merge
+        Patch document - any subset of ConfigUserProvidedPut's fields; a
+        field set to `null` resets it. Note `resources` is a JSON array,
+        so RFC 7396 replaces it wholesale when mentioned - there is no
+        way to patch a single resource within it. Queued the same way as
+        PUT above - indistinguishable from a PUT once enqueued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ConfigUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified resource. Queued rather than
+        applied synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete/admin_update
+        requests) for this config uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued config change. The
+        row persists after processing completes (done or failed) until
+        the cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Successfully returned the resource admin settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings. Queued rather than
+        applied synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigAdmin'
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of ConfigAdmin's
+        fields. Queued the same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ConfigAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+components:
+  schemas:
+    ConfigList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigForList"
+    Config:
+      allOf:
+        - $ref: '#/components/schemas/ConfigSystemGenerated'
+        - $ref: '#/components/schemas/ConfigUserProvidedPost'
+    ConfigForList:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for the config.
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the config's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `synced` instead.
+          example: 411
+        workspace:
+          type: string
+          description: UUID of the workspace this config belongs to.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        resourceSharingType:
+          type: string
+          description: Controls which workspaces' Envoy configs may reference
+            (target) this config's declared xDS resources by name.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: "selfWorkspaceOnly"
+        kind:
+          $ref: '#/components/schemas/ConfigKind'
+        parent:
+          type: string
+          description: For an attached config, the direct config it attaches to.
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        name:
+          type: string
+          description: Name of the config.
+          example: "sales_web_config1"
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created.
+          example: "2026-01-16T08:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was last updated.
+          example: "2026-01-22T10:30:00Z"
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was deleted. Only set for
+            soft-deleted resources.
+          example: "2026-02-06T09:00:00Z"
+        synced:
+          type: boolean
+          description: Whether the config's current version has been applied
+            to all cluster members. Equivalent to
+            `clusterSyncStatus.syncedToAllMembers` on the single-resource view;
+            fetch the resource directly for details on any lagging members.
+          example: true
+        activeOnAllNodes:
+          type: boolean
+          description: Whether this config is live (successfully published and
+            active) on every node in its publish targets. Equivalent to
+            `publishStatus.activeOnAllNodes` on the single-resource view;
+            fetch the resource directly for details on any nodes that aren't
+            active.
+          example: true
+    ConfigUserProvidedPost:
+      allOf:
+        - $ref: '#/components/schemas/ConfigUserProvidedPut'
+        - type: object
+          required:
+            - workspace
+          properties:
+            workspace:
+              type: string
+              description: Workspace the resource belongs to. This is required and must
+                be a valid Workspace uuid
+              example: 018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: required,uuid
+                err: "must be specified and be a valid uuid"
+            kind:
+              $ref: '#/components/schemas/ConfigKind'
+            parent:
+              type: string
+              description: For an attached config (`kind` `attached`), the
+                direct config it attaches to, by uuid. Required for an
+                attached config and not allowed for a direct one. Fixed after
+                create, like `workspace`. The parent must be a direct config
+                that is not deleted or disabled and is shared with this
+                config's workspace.
+              example: 018f4d2e-d5f6-7077-be8c-a17f2e605c49
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,uuid
+                err: "must be a valid uuid"
+    ConfigKind:
+      type: string
+      enum: ['direct', 'attached']
+      default: direct
+      description: How the config reaches nodes. `direct` (the default) is
+        published to the nodes in its `publishTarget`. `attached` has no
+        `publishTarget`; it names a direct config as its `parent` and goes
+        wherever the parent goes, contributing route sets
+        (`evtura.v1.RouteSet`) and virtual hosts to the parent's virtual hosts
+        and route configurations, with the clusters, endpoints and secrets
+        they use. An attached config's own clusters, endpoints and secrets
+        can be referenced only from inside it, each must be used by it, and
+        its sharing is always `none`. Fixed after create. An attached
+        config's publish status shows its parent's state on each of the
+        parent's nodes, or why it is left out on a node.
+      example: direct
+      x-oapi-codegen-extra-tags:
+        validate: omitempty,oneof=direct attached
+        err: "must be direct or attached"
+    ConfigUserProvidedPut:
+      type: object
+      required:
+        - resources
+      properties:
+        name:
+          type: string
+          description: Name for the resource. Must be less than 128 characters
+           in length
+          example: "sales_web_config1"
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: "length must be between 1-128"
+        description:
+          type: string
+          description: Description of this resource. Must be less than 256
+            characters in length
+          example: "Configuration for sales org website"
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        publishTarget:
+          $ref: '#/components/schemas/ConfigPublishTarget'
+          description: Which nodes this config should be published to.
+            Required for a direct config; not allowed for an attached one,
+            which is published wherever its parent is.
+        resources:
+          type: array
+          description: The xDS resources that make up this config (listeners,
+            routes, clusters, secrets, etc). Each entry's `data` is validated
+            server-side as a real Envoy protobuf matching its declared `type`.
+          minItems: 1
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,dive
+            err: "must be specified"
+          items:
+            $ref: '#/components/schemas/ConfigEnvoyResource'
+    ConfigEnvoyResource:
+      type: object
+      required:
+        - type
+        - data
+      properties:
+        type:
+          type: string
+          description: |
+            Envoy resource type. Must be one of the following
+            - "envoy.config.listener.v3.Listener"
+            - "envoy.config.route.v3.RouteConfiguration"
+            - "envoy.config.route.v3.ScopedRouteConfiguration"
+            - "envoy.config.route.v3.VirtualHost"
+            - "envoy.config.cluster.v3.Cluster"
+            - "envoy.config.endpoint.v3.ClusterLoadAssignment"
+            - "envoy.extensions.transport_sockets.tls.v3.Secret"
+            - "envoy.service.runtime.v3.Runtime"
+            - "evtura.v1.RouteSet" - not a real Envoy protobuf, and allowed
+              only in an attached config. A group of routes for a virtual host
+              of the parent config: `data` is `{name, parentVirtualHost,
+              routes}`, where `name` is unique within the config,
+              `parentVirtualHost` names a top-level virtual host of the
+              parent (`<route configuration>/<name>`), and each route is an
+              `envoy.config.route.v3.Route`. One route set per virtual host per
+              config.
+            - "evtura.v1.VirtualHostTls" - not a real Envoy protobuf, and
+              allowed only in an attached config. Its own TLS for one of the
+              config's virtual hosts on the parent's HTTPS listener: `data` is
+              `{virtualHost, downstreamTlsContext}`, where `virtualHost` names
+              a VirtualHost of the same config and `downstreamTlsContext` is an
+              `envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext`
+              limited to certificates (`evtura.v1.Secret.Cert` of the config),
+              client-certificate checks and TLS tuning. The virtual host is then
+              served through a filter chain of its own, selected by its
+              domains, with the parent's filters, and answers 421 when reached
+              through the parent's chain. One per virtual host.
+            - "evtura.v1.Secret.Cert" - not a real Envoy protobuf. An evtura-only
+              reference to a Cert resource (`data` is `{uuid, name, usage}`,
+              where `usage` is `tlsCertificate` or `validationContext`),
+              resolved into a real
+              `envoy.extensions.transport_sockets.tls.v3.Secret` only when
+              building the node's snapshot, so `GET`ting this config back
+              never exposes resolved key material. Other resource types
+              reference secrets by name (SDS-style) rather than by
+              referencing this pseudo-resource directly.
+          example: "envoy.config.listener.v3.Listener"
+          enum: ["envoy.config.listener.v3.Listener",
+                 "envoy.config.route.v3.RouteConfiguration",
+                 "envoy.config.route.v3.ScopedRouteConfiguration",
+                 "envoy.config.route.v3.VirtualHost",
+                 "envoy.config.cluster.v3.Cluster",
+                 "envoy.config.endpoint.v3.ClusterLoadAssignment",
+                 "envoy.extensions.transport_sockets.tls.v3.Secret",
+                 "envoy.service.runtime.v3.Runtime",
+                 "evtura.v1.Secret.Cert",
+                 "evtura.v1.RouteSet",
+                 "evtura.v1.VirtualHostTls"]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof='envoy.config.listener.v3.Listener' 'envoy.config.route.v3.RouteConfiguration' 'envoy.config.route.v3.ScopedRouteConfiguration' 'envoy.config.route.v3.VirtualHost' 'envoy.config.cluster.v3.Cluster' 'envoy.config.endpoint.v3.ClusterLoadAssignment' 'envoy.extensions.transport_sockets.tls.v3.Secret' 'envoy.service.runtime.v3.Runtime' 'evtura.v1.Secret.Cert' 'evtura.v1.RouteSet' 'evtura.v1.VirtualHostTls'
+            err: "must be a supported Envoy resource type"
+        data:
+          type: object
+          description: JSON-serialized protobuf for the resource, in the
+            shape of the type named by `type` (e.g. Envoy's `Listener` JSON
+            schema for `envoy.config.listener.v3.Listener`). Unmarshaled and
+            validated against that protobuf's own rules at write time,
+            not deferred to apply-time. Fields like `name` are read directly
+            out of this payload (e.g. a Listener's `name` here becomes its
+            xDS resource name). No string value anywhere in the payload,
+            including inside typed configs and in map keys, may have the
+            form `<uuid>_<hex>` (a lowercase UUID, an underscore, then
+            lowercase hexadecimal digits), because evtura uses that form for the
+            stat names it assigns when it serves the config, and a config
+            holding such a value is refused, with the value and its field
+            named in the error. On a node that rewrites stat names (its
+            `preserveConfigStatPrefixes` setting off, the default), every
+            cluster is served with an `alt_stat_name` evtura assigns,
+            replacing any the config sets, so access logs that use
+            `%UPSTREAM_CLUSTER%` show the assigned name, while
+            `%UPSTREAM_CLUSTER_RAW%` keeps the cluster's own name.
+          example: |
+            {
+              "name": "weblisten1",
+              "address": {
+                "socket_address": {
+                  "address": "127.0.0.1",
+                  "port_value": 24252
+                }
+              }
+            }
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    ConfigPublishTarget:
+      type: object
+      required:
+        - targetType
+      x-oapi-codegen-extra-tags:
+        validate: omitnil
+        err: "must be specified"
+      properties:
+        targetType:
+          type: string
+          enum: ['nodes', 'workspace']
+          description: How this config is published. Currently only `nodes`
+            (publish to the specific node UUIDs listed in `nodes`) is
+            accepted — `workspace`-target publishing is defined in the
+            schema but rejected by the API.
+          example: "nodes"
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=nodes
+            err: "must be specified, must be set to nodes(workspace type is not supported yet)"
+        nodes:
+          type: array
+          description: |
+            Array of Envoy node uuids the configuration applies to. The envoy node
+            must already be created. A node deleted while this config is
+            disabled is removed from the list.
+          maxItems: 25
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,omitempty,max=25,dive,uuid
+            err: "must be specified and be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            example: "018f4d2e-c4e5-7f66-ad7b-906e1d5f4b38"
+    ConfigSystemGenerated:
+      type: object
+      required:
+      properties:
+        uuid:
+          type: string
+          description: System generated unique identifier for the resource
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        versionId:
+          type: integer
+          format: int64
+          description: VersionID for the resource. This is not a monotonically
+            increasing number, it is an ID uniquely identifying the version.
+            Newer versions will have a higher integer value, but not the
+            immediate next number in the sequence. For example as the
+            resource is updated these are the possible version IDs
+            10, 56, 4798, 12874 etc... The gap between the version ID depends on
+            other changes occurring in the system
+          example: 411
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+          description: Reason the current version was created.
+        createdAt:
+          type: string
+          description: Created time
+          format: date-time
+          example: "2026-01-16T08:00:00Z"
+        updatedAt:
+          type: string
+          description: Updated time
+          format: date-time
+          example: "2026-01-22T10:30:00Z"
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+          example: "2026-02-06T09:00:00Z"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        sharingType:
+          type: string
+          description: Controls which workspaces' Envoy configs may reference
+            (target) this config's declared xDS resources by name.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: "selfWorkspaceOnly"
+        clusterSyncStatus:
+          $ref: './common.yaml#/components/schemas/ClusterSyncStatus'
+          description: Cluster-wide sync status for the config's current
+            version, including whether it has been applied to all cluster
+            members and details for any members that are lagging behind.
+        publishStatus:
+          $ref: '#/components/schemas/PublishStatus'
+          description: Per-node publish status, showing whether this config
+            is live on each node in its publish targets.
+    ConfigAdmin:
+      $ref: './common.yaml#/components/schemas/ResourceAdminSettings' 
+    PublishStatus:
+      type: object
+      properties:
+        activeOnAllNodes:
+          type: boolean
+          description: True if the config is live (successfully published
+            and active) on every node in its publish targets.
+          example: false
+        details:
+          type: array
+          description: Per-node status, populated for nodes that aren't
+            active so callers can see which nodes are affected and why.
+          items:
+            $ref: '#/components/schemas/PublishStatusDetail'
+    PublishStatusDetail:
+      type: object
+      description: The config version's state on one node. For a deleted
+        config (deletedAt set) it is the removal's state - the delete is
+        held, and the config kept, until a snapshot version without it is
+        committed on every node it was on; message then says what holds it
+        (a validation still running, failed, or a change discarded).
+      properties:
+        snapshotValidationStatus:
+          type: string
+          description: Until it is committed, the status of the node's
+            snapshot change carrying this config version (for a deleted
+            config, its removal) - why it is not served yet, or why the
+            delete is held (see message). `queued` waits for an earlier
+            change on the node, `validating` is being validated, and
+            `passed` waits for the change's other nodes; the others ended
+            it. Not set once the snapshot is committed.
+          enum: ["queued", "validating", "passed", "failed", "error", "aborted", "discarded"]
+          example: "validating"
+        node:
+          type: string
+          description: Node uuid
+          example: "018f4d2e-c4e5-7f66-ad7b-906e1d5f4b38"
+        active:
+          type: boolean
+          description: True if the config is live on this node - for a
+            deleted config, if its removal is.
+          example: false
+        message:
+          type: string
+          description: Detailed description of the node's publish state.
+          example: "Node is at an older version"
+        inPublishTargets:
+          type: boolean
+          description: True if this node is present in publish targets.
+            If False, the node is not currently in publish targets. It was
+            present in a previous version of the config and the config was
+            added to the node snapshot. Now the snapshot for that node will be
+            updated to remove the config.
+          example: true
+        resourceStatus:
+          $ref: '#/components/schemas/ResourcePublishStatus'
+          description: Breakdown of how many of this config's declared xDS
+            resources ended up active, unused, or erroring on this node.
+    ResourcePublishStatus:
+      type: object
+      description: Resource publish status
+      properties:
+        activeCount:
+          type: integer
+          description: Number of active resources
+          example: 5
+        unusedCount:
+          type: integer
+          description: Number of unused resources
+          example: 0
+        errorCount:
+          type: integer
+          description: Number of resources with errors
+          example: 1
+        details:
+          type: array
+          description: Per-resource status, populated for resources that
+            aren't active so callers can see which resources are affected
+            and why.
+          items:
+            $ref: '#/components/schemas/ResourcePublishStatusDetail'
+    ResourcePublishStatusDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Resource type, matching `ConfigEnvoyResource.type`.
+          example: "envoy.config.listener.v3.Listener"
+        name:
+          type: string
+          description: Resource name, read from within the resource's
+            `data` payload at write time (e.g. a Listener's `name` field).
+          example: "weblisten1"
+        status:
+          type: string
+          description: Whether this resource is currently active on the node,
+            unused (declared but not the active version), or was rejected by
+            Envoy. `blocked` is a resource attached configs are merged into
+            that Envoy rejected after an attached config's change (see
+            `message`); Envoy keeps serving the copy it last accepted, and only
+            that attached config's changes reach the resource on this node
+            until Envoy accepts a later copy.
+          enum: ['active', 'unused', 'error', 'blocked']
+          example: "error"
+        message:
+          type: string
+          description: Detailed description of the resource's status, e.g.
+            the rejection reason when `status` is `error`.
+          example: "Envoy rejected the resource: duplicate listener name"
+    ConfigQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /configs when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the config this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          description: admin_update covers both PUT and PATCH
+            /configs/{uuid}/admin - the two aren't distinguished once
+            queued.
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same config committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'error'
+            means an internal problem occurred while processing - not a
+            rejection of the request itself. 'aborted' means processing
+            was cancelled before finishing, without either succeeding or
+            being rejected. 'waiting' means the change is held by a
+            validation workflow (the workflow gate), is waiting for the
+            cluster to confirm it, or is waiting for the snapshot it
+            changes to be validated; it resumes by itself, and
+            statusMessage says what it waits for.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: Details on why processing failed, if status is
+            failed; while status is waiting, the validation workflow's
+            progress.
+        createdAt:
+          type: string
+          format: date-time
+    ConfigQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    ConfigQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigQueueForList"

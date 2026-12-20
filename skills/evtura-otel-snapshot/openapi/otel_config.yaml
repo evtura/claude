@@ -1,0 +1,1674 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: OpenTelemetry Config API
+  description: >-
+    API specification for managing the cluster's OpenTelemetry collector
+    settings, pipeline component configs, and the resulting snapshots
+    deployed to every cluster member.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+  version: 1.0.0
+servers:
+  - url: /api/v1/otel
+
+paths:
+  /settings:
+    get:
+      description: Get the admin settings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the admin settings. Concurrent updates are
+        serialised; an update that loses to a concurrent one gets 409 and
+        can be retried. A 500 whose message starts with "committed but not
+        published" means the new settings version was stored but did not
+        reach the cluster; send the update again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUserProvided'
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /snapshots:
+    get:
+      description: Get the list of OpenTelemetry snapshots.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SnapshotList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /snapshots/queue:
+    get:
+      description: List the otel snapshot changes in progress and the
+        recent finished ones, newest first. Every otel config change
+        queues one item here. Items are built and validated one at a
+        time, the oldest first, each on the newest committed snapshot, and
+        committed as a new snapshot version once validation passed.
+        Before an item is validated, its snapshot's collector
+        configuration is checked the way every member's collector loads
+        it, including each component's settings, the pipeline wiring (no
+        new loop of pipelines through connectors, every component
+        supporting its pipeline's signal) and the settings components
+        check only when they start, such as
+        endpoint URLs and TLS options. A connector use with no pipeline
+        on the other side for the same signal is not an error; that use
+        is left out of the running collector, and so is a pipeline left
+        with no receiver or no exporter. An item that makes the
+        configuration invalid ends as `error` with the reason in
+        `statusMessage`, and its config change fails without reaching any
+        member. A problem the newest committed snapshot already has does
+        not fail later items. What the members' hosts decide, such as a
+        port already in use or a missing file, is not checked here; it
+        shows in the otel settings' `runtimeStatus`. An
+        item whose validation run waits for an answer to a question holds
+        the items queued behind it until the question is answered or the
+        item is discarded. Finished items are kept for seven days.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SnapshotQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /snapshots/queue/{ticket}:
+    delete:
+      description: Discard an otel snapshot change in progress, to free
+        the queue for the changes behind it. This aborts the change's
+        validation run and fails the otel config change's queue entry;
+        the config change itself stays committed but is not applied to the
+        collector. Needs permission to manage the otel settings. A
+        committed or already finished item cannot be discarded.
+      parameters:
+        - name: ticket
+          in: path
+          required: true
+          description: The otel snapshot queue item's ticket.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /snapshots/{version}:
+    get:
+      description: Get the specified OpenTelemetry snapshot.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/version"
+        - $ref: "./common.yaml#/components/parameters/fields"
+        - name: includeConfigs
+          in: query
+          required: false
+          description: Also return each `configs` entry's workspace and
+            config as its author sent it, with secret material redacted.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs:
+    get:
+      description: Return the list of OpenTelemetry config components.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspace"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of OpenTelemetry config components.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new OpenTelemetry config component. Queued
+        rather than applied synchronously - poll GET
+        /configs/{uuid}/queue/{queueUuid} (queueUuid is in the response
+        body) for status; once done, fetch the config itself for the
+        result. The component is validated before the
+        change is queued, and an identifier the componentType does not
+        accept, or a missing or malformed field, is refused with 400.
+        Checks against other resources (referenced configs and certs) and
+        the check of the resulting collector configuration run when the
+        change is applied, and fail its queue entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}:
+    get:
+      description: Get the specified OpenTelemetry config component.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/fields"
+      responses:
+        "200":
+          description: Successfully returned the specified OpenTelemetry config component.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Config"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the OpenTelemetry config component. Queued
+        rather than applied synchronously - poll GET
+        /configs/{uuid}/queue/{queueUuid} (queueUuid is in the response
+        body) for status. The component is validated before the
+        change is queued, and an identifier the componentType does not
+        accept, or a missing or malformed field, is refused with 400.
+        Checks against other resources (referenced configs and certs) and
+        the check of the resulting collector configuration run when the
+        change is applied, and fail its queue entry.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigUserProvidedPut"
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the config via an RFC 7396 JSON Merge
+        Patch document - any subset of ConfigUserProvidedPut's fields; a
+        field set to `null` resets it. Queued the same way as PUT above -
+        indistinguishable from a PUT once enqueued. The patch is merged
+        onto the current version and the resulting component is validated
+        as for PUT, before the change is queued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ConfigUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified resource. Queued rather than
+        applied synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete/admin_update
+        requests) for this config uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued config change. The
+        row persists after processing completes (done or failed) until
+        the cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /configs/{uuid}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings. Queued rather than
+        applied synchronously - poll GET /configs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigAdmin'
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of ConfigAdmin's
+        fields. Queued the same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ConfigAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+components:
+  schemas:
+    SettingsUserProvided:
+      type: object
+      description: >-
+        Cluster-wide OpenTelemetry collector settings. There is a single
+        settings object for the whole cluster - unlike other resources it is
+        not scoped to a workspace and every cluster member runs the same
+        embedded collector built from this configuration.
+      properties:
+        snapshot:
+          $ref: "./common.yaml#/components/schemas/SnapshotSelection"
+        disabled:
+          type: boolean
+          description: Disable the OpenTelemetry collector on every cluster member.
+          default: false
+          example: false
+    SettingsSystemGenerated:
+      type: object
+      required:
+        - version
+        - createdAt
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented on every update.
+          example: 1
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this settings version was created.
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+        runtimeStatus:
+          $ref: "#/components/schemas/SettingsRuntimeStatus"
+        servedSnapshotVersion:
+          type: integer
+          format: int64
+          description: The snapshot version every member is served now,
+            which is the pin in `specified` mode, otherwise the newest
+            committed snapshot. Absent when nothing is usable yet.
+          example: 12
+    Settings:
+      allOf:
+        - $ref: '#/components/schemas/SettingsUserProvided'
+        - $ref: '#/components/schemas/SettingsSystemGenerated'
+    SettingsRuntimeStatus:
+      type: object
+      description: Live status of the embedded OpenTelemetry collector across the cluster.
+      properties:
+        upOnAllMembers:
+          type: boolean
+          description: True if every cluster member's embedded collector is running.
+          example: true
+        details:
+          type: array
+          description: Per-member runtime status.
+          items:
+            $ref: "#/components/schemas/SettingsRuntimeStatusDetail"
+    SettingsRuntimeStatusDetail:
+      type: object
+      description: Runtime status of the embedded collector on a single cluster member.
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID.
+          example: member0
+        status:
+          type: string
+          description: >-
+            Whether this member's embedded collector is currently running.
+            `up` means the collector has started every component of the
+            served snapshot. `error` means it could not start, or stopped
+            with an error; the member then runs no collector, and tries
+            again the next time the configuration is sent to it (for
+            example when the member restarts, or a new snapshot is
+            committed). A failure on one member does not affect the
+            others. `down` means the collector is disabled.
+          enum: ["unknown", "up", "down", "error"]
+          example: up
+        errorMessage:
+          type: string
+          description: >-
+            Why the collector is not running, if `status` is `error` (for
+            example a receiver port that is already in use on this
+            member).
+        atSnapshotVersion:
+          type: integer
+          format: int64
+          description: Snapshot version this member's collector is currently running.
+          example: 12
+    Snapshot:
+      allOf:
+        - $ref: '#/components/schemas/SnapshotSystemGenerated'
+    SnapshotSystemGenerated:
+      type: object
+      description: >-
+        A snapshot is the immutable, cluster-wide set of pipeline components
+        actually deployed to every member's embedded collector at a point in
+        time. Every config create/update/delete queues a snapshot change
+        (see the otel snapshot queue); the change is built on the newest
+        snapshot, validated, and committed as a new snapshot version only
+        once its validation passed. Members apply the snapshot the
+        settings select: in `latest` mode the newest snapshot, in
+        `specified` mode the pinned one. There is no per-workspace or
+        per-node snapshot - it is always global, matching the single
+        cluster-wide collector.
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing snapshot version number.
+          example: 12
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this snapshot was created.
+        deprecated:
+          type: boolean
+          description: True once a newer snapshot has been committed. In
+            `latest` mode members apply the newest one.
+          example: false
+        createdByConfig:
+          $ref: "#/components/schemas/SnapshotConfig"
+        configs:
+          type: array
+          description: The full set of config components included in this snapshot.
+          items:
+            $ref: "#/components/schemas/SnapshotConfig"
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+        applyStatus:
+          $ref: "#/components/schemas/SnapshotApplyStatus"
+    SnapshotApplyStatus:
+      type: object
+      description: Whether this snapshot has actually been applied to each cluster member's collector.
+      properties:
+        succeededOnAllMembers:
+          type: boolean
+          description: True if every cluster member has successfully applied this snapshot.
+          example: true
+        details:
+          type: array
+          description: >-
+            The members that have not applied this snapshot successfully,
+            each with its status and the reason. Members that applied it
+            successfully are not listed, so the list is empty or absent
+            when `succeededOnAllMembers` is true.
+          items:
+            $ref: "#/components/schemas/SnapshotApplyStatusDetail"
+    SnapshotApplyStatusDetail:
+      type: object
+      description: Apply status of a snapshot on a single cluster member.
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID.
+          example: member0
+        status:
+          type: string
+          description: >-
+            Whether this member has applied this snapshot. `unused` means
+            this member's collector is currently running a different
+            (usually newer) snapshot.
+          enum: ["unused", "succeeded", "failed"]
+          example: succeeded
+        errorMessage:
+          type: string
+          description: Details of the failure, if `status` is `failed`.
+    SnapshotConfig:
+      type: object
+      description: >-
+        Reference to a single config component included in a snapshot. With
+        `includeConfigs=true`, a `configs` entry also carries the config's
+        workspace and the config as its author sent it; `createdByConfig`
+        never does. A config deleted since the snapshot was built keeps only
+        `uuid` and `versionID`.
+      properties:
+        uuid:
+          type: string
+          description: UUID of the referenced config component.
+          example: 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d
+        versionID:
+          type: integer
+          format: int64
+          description: Version of the referenced config component included in this snapshot.
+          example: 1
+        inactiveReason:
+          type: string
+          description: >-
+            Why this snapshot's collector config leaves the config out (a
+            pipeline with no connected receiver or exporter) or does not
+            connect every use of it (a connector). Absent when the config
+            is fully live in this snapshot. A validation workflow can
+            refuse snapshots in which a config has one.
+        workspace:
+          type: string
+          description: Only with `includeConfigs=true` - the config's
+            workspace.
+        config:
+          description: Only with `includeConfigs=true` - the config
+            version as its author sent it (`name`, `description` and
+            `component`, plus `workspace` only for a config not updated
+            since it was created - use the entry's `workspace`; for an
+            update, the resulting config), with every secret value in
+            `component.data` shown as "[redacted]". The whole
+            `component.data` is "[redacted]" for a component with no known
+            secret layout, or when the sent `componentType` or
+            `identifier` does not match the config's. Any other `config`
+            property than `name`, `description`, `workspace` and
+            `component` is "[redacted]", and so is any other `component`
+            property than `componentType`, `identifier` and `data` - for
+            a service pipeline, `componentType`, `identifier`,
+            `receivers`, `processors` and `exporters`. The whole
+            `component` is "[redacted]" when one of its property names
+            differs from one of those only in letter case; the whole
+            `config` is "[redacted]" when one of its own property names
+            does, or when it cannot be read. A service pipeline's
+            `receivers`, `processors` and `exporters` are config UUIDs,
+            shown as sent.
+          example:
+            name: prod exporter
+            workspace: 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c00
+            component:
+              componentType: exporter
+              identifier: otlphttp
+              data:
+                endpoint: https://otel.example.com:4318
+                headers:
+                  authorization: "[redacted]"
+    SnapshotList:
+      type: object
+      description: A page of OpenTelemetry snapshots.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          description: Number of items skipped before this page.
+          example: 0
+        limit:
+          type: integer
+          description: Maximum number of items returned in this page.
+          example: 20
+        total:
+          type: integer
+          description: Total number of snapshots matching the query, across all pages.
+          example: 1
+        items:
+          type: array
+          description: The snapshots in this page, in summary (list) form.
+          items:
+            $ref: "#/components/schemas/SnapshotForList"
+    SnapshotQueueList:
+      type: object
+      description: A page of otel snapshot queue items, newest first.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotQueueItem"
+    SnapshotQueueItem:
+      type: object
+      properties:
+        ticket:
+          type: integer
+          format: int64
+          description: The item's place in the queue. Items are built and
+            committed in ticket order.
+          example: 902
+        configUuid:
+          type: string
+          description: UUID of the otel config whose change queued this
+            item.
+        configVersionId:
+          type: integer
+          format: int64
+          description: The config version this item applies.
+        op:
+          type: string
+          description: Whether the item puts the config version into the
+            snapshot (`set`) or takes the config out (`remove`).
+          enum: ["set", "remove"]
+          x-enum-varnames: [SnapshotQueueItemOpSet, SnapshotQueueItemOpRemove]
+        status:
+          type: string
+          description: '`queued` waits for its turn; `validating` is built
+            and being validated; `passed` waits to be committed;
+            `committed` is now a snapshot version. `failed`, `error` and
+            `aborted` end validation, and `discarded` items were dropped.'
+          enum: ["queued", "validating", "passed", "failed", "error", "aborted", "committed", "discarded"]
+        statusMessage:
+          type: string
+          description: Why validation ended as it did, or why the item was
+            discarded.
+        queueUuid:
+          type: string
+          description: The otel config change's queue entry; its
+            validation runs are listed under the workflow runs for
+            otel/snapshot.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SnapshotForList:
+      type: object
+      description: Summary view of a snapshot as returned by the list endpoint.
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing snapshot version number.
+          example: 12
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this snapshot was created.
+        deprecated:
+          type: boolean
+          description: True once a newer snapshot has been committed. In
+            `latest` mode members apply the newest one.
+          example: false
+        createdByConfigUuid:
+          type: string
+          description: UUID of the config component whose change triggered this snapshot.
+          example: 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d
+        synced:
+          type: boolean
+          description: Whether this snapshot has been synced to every cluster member.
+          example: true
+        succeededOnAllMembers:
+          type: boolean
+          description: True if every cluster member has successfully applied this snapshot.
+          example: true
+    ConfigList:
+      type: object
+      description: A page of OpenTelemetry config components, optionally scoped to a single workspace.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          description: Number of items skipped before this page.
+          example: 0
+        limit:
+          type: integer
+          description: Maximum number of items returned in this page.
+          example: 20
+        total:
+          type: integer
+          description: Total number of config components matching the query, across all pages.
+          example: 1
+        items:
+          type: array
+          description: The config components in this page, in summary (list) form.
+          items:
+            $ref: "#/components/schemas/ConfigForList"
+    ConfigForList:
+      type: object
+      description: >-
+        Summary view of a config component as returned by the list endpoint.
+        Does not include the component's `data` payload - fetch the
+        individual config for that.
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier of the config component.
+          example: 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented on every update.
+          example: 1
+        workspace:
+          type: string
+          description: UUID of the workspace this config component belongs to. Immutable after creation.
+          example: 018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6
+        locked:
+          type: boolean
+          description: Whether this config component is locked. While it's locked, a PUT,
+            PATCH or DELETE of the config component is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            config component can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this config component is disabled.
+          example: false
+        resourceSharingType:
+          type: string
+          description: Whether, and to which workspaces, this config component may be referenced by other resources.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: selfWorkspaceOnly
+        name:
+          type: string
+          description: Name of this config component. Names need not be unique.
+          example: otlp-receiver-1
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this config component was created.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this config component was last updated.
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this config component was soft-deleted, if applicable.
+        synced:
+          type: boolean
+          description: Whether the current version of this config component is synced to every cluster member.
+          example: true
+        activeOnAllMembers:
+          type: boolean
+          description: >-
+            True if the snapshot containing this config component's current
+            version is live on every cluster member and does not leave the
+            config out of the running collector (a pipeline whose
+            connectors have no active pipeline on the other side, or a
+            connector use without a partner). Filter on it with
+            `activeOnAllMembers:eq:false` to find configs that are not
+            live.
+          example: true
+    Config:
+      description: A single OpenTelemetry pipeline component config.
+      allOf:
+        - $ref: "#/components/schemas/ConfigSystemGenerated"
+        - $ref: "#/components/schemas/ConfigUserProvidedPost"
+    ConfigUserProvidedPost:
+      allOf:
+        - $ref: "#/components/schemas/ConfigUserProvidedPut"
+        - type: object
+          required:
+            - workspace
+          properties:
+            workspace:
+              type: string
+              description: Workspace the resource belongs to. This is required and must
+                be a valid Workspace uuid. Immutable after creation.
+              example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: required,uuid
+                err: "must be specified and be a valid uuid"
+    ConfigUserProvidedPut:
+      type: object
+      required:
+        - component
+      properties:
+        name:
+          type: string
+          description: |
+            Name of this resource. Names need not be unique.
+          example: otel1
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: must be within 1-128 chars
+        description:
+          type: string
+          description: Description of this resource.
+          example: OpenTelemetry object 1
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: must be within 1-256 chars
+        component:
+          discriminator:
+            propertyName: componentType
+          oneOf:
+            - $ref: "#/components/schemas/Receiver"
+            - $ref: "#/components/schemas/Processor"
+            - $ref: "#/components/schemas/Exporter"
+            - $ref: "#/components/schemas/Connector"
+            - $ref: "#/components/schemas/Extension"
+            - $ref: "#/components/schemas/ServicePipeline"
+          description: The pipeline component this config declares. Its
+            `componentType` (receiver/processor/exporter/connector/
+            extension/servicePipeline) and its `identifier` cannot be
+            changed on update — a PUT or PATCH that changes either is
+            rejected; create a new config instead.
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    ConfigSystemGenerated:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for this resource
+          example: 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented on every update.
+          example: 1
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created
+        updatedAt:
+          type: string
+          description: Updated time
+          format: date-time
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+        locked:
+          type: boolean
+          description: Whether this config component is locked. While it's locked, a PUT,
+            PATCH or DELETE of the config component is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            config component can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this config component is disabled.
+          example: false
+        sharingType:
+          type: string
+          description: Whether, and to which workspaces, this config component may be referenced by other resources.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: selfWorkspaceOnly
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+        publishStatus:
+          $ref: '#/components/schemas/PublishStatus'
+        otelSnapshotVersion:
+          type: integer
+          format: int64
+          description: >-
+            Version of the snapshot that this config component's current
+            version was last incorporated into. Read-only - distinct from
+            `Settings.snapshot`, which is a cluster-wide admin setting
+            rather than per-config metadata.
+          example: 12
+        referencedByOtelConfigs:
+          type: array
+          description: >-
+            UUIDs of other otel configs referencing this config component:
+            service pipelines using it, and receivers and exporters using
+            it as their authenticator. Absent when nothing references it.
+            While it is referenced, the config cannot be deleted or
+            disabled.
+          items:
+            type: string
+          example: ["018f4d2e-f2b3-71c4-9d5e-0a1b2c3d4e5f"]
+    PublishStatus:
+      type: object
+      description: Whether this config component's current version has been rolled out cluster-wide.
+      properties:
+        activeOnAllMembers:
+          type: boolean
+          description: >-
+            True if the config is live on every member. False while a
+            member runs a snapshot that leaves the config out (see
+            `inactiveReason`).
+          example: true
+        inactiveReason:
+          type: string
+          description: >-
+            Why the snapshot being served leaves this config out of the
+            running collector: a pipeline none of whose receivers, or none
+            of whose exporters, is connected, because the connectors it
+            uses have no active pipeline on the other side for its signal;
+            or, for a connector, which of its uses are not connected. It
+            clears by itself once a matching pipeline is active. Absent
+            when the config is live, when otel is disabled, and for a
+            deleted config.
+          example: >-
+            none of its receivers is connected: no active pipeline exports
+            metrics into connector 018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d
+        details:
+          type: array
+          description: Per-member publish status.
+          items:
+            $ref: '#/components/schemas/PublishStatusDetail'
+    PublishStatusDetail:
+      type: object
+      description: Publish status of a config component on a single cluster
+        member. For a deleted config (deletedAt set) it is the removal's
+        state - the delete is held, and the config kept, until an otel
+        snapshot without it is committed; errorMessage then says what
+        holds it (a snapshot change still queued or validating, or one
+        that failed or was discarded).
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID.
+          example: member0
+        active:
+          type: boolean
+          description: True if the config is live on this member - for a
+            deleted config, if its removal is. False while the snapshot
+            the member runs leaves the config out of the running
+            collector.
+          example: true
+        errorMessage:
+          type: string
+          description: >-
+            Why this member does not serve the config, if it does not; for
+            a config the member's snapshot leaves out, "Otel is up, but
+            this config is not active in the snapshot it runs:" followed by
+            the reason.
+          example: "Node is at an older version"
+        snapshotValidationStatus:
+          type: string
+          description: Until it is committed, the status of the otel
+            snapshot change carrying this config version (for a deleted
+            config, its removal) - why it is not served yet, or why the
+            delete is held (see errorMessage). `queued` waits for an
+            earlier change, `validating` is being validated, and `passed`
+            waits to be committed; the others ended it. Not set once the
+            snapshot is committed.
+          enum: ["queued", "validating", "passed", "failed", "error", "aborted", "discarded"]
+          example: "validating"
+    Receiver:
+      type: object
+      description: >-
+        A pipeline receiver component - the entry point that accepts
+        telemetry data into the collector (e.g. an OTLP gRPC/HTTP listener).
+        Referenced by UUID from a `ServicePipeline`'s `receivers` list.
+      required:
+        - componentType
+        - identifier
+        - data
+      properties:
+        componentType:
+          type: string
+          enum: ["receiver"]
+          description: Type of component. Always `receiver` for this schema.
+          example: receiver
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=receiver
+            err: "must be specified"
+        identifier:
+          type: string
+          enum: ["otlp"]
+          description: Which receiver implementation this config configures.
+          example: otlp
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=otlp
+            err: "must be specified(otlp)"
+        data:
+          type: object
+          description: >-
+            Receiver-specific configuration, shaped according to
+            `identifier`. For `otlp`, this is the standard OTLP receiver
+            config (e.g. `protocols.grpc.endpoint`,
+            `protocols.http.endpoint`). The `tls` block of each protocol
+            (`protocols.grpc.tls`, `protocols.http.tls`) names certs by
+            UUID: `evtura_cert` serves the cert's certificate and key,
+            `evtura_ca` uses its CA chain as `ca_pem`, and
+            `evtura_client_ca` requires client certificates issued by its
+            CA chain. The same cert may appear under several keys. Every
+            otel snapshot carries the material of the certs it uses, as of
+            when it was built: a rotated cert rebuilds the configs that
+            use it, and a snapshot pinned earlier keeps its material.
+            File paths (`cert_file`, `key_file`, `ca_file`,
+            `client_ca_file`), `client_ca_file_reload` and keys containing
+            `::` are rejected;
+            inline `cert_pem`, `key_pem` and `ca_pem` are accepted, but not
+            together with the cert key that stands for them. A cert named
+            must exist, be enabled, be shared with the config's workspace,
+            and have the part the key uses (a certificate and key for
+            `evtura_cert`, a CA chain for the others). A receiver that
+            feeds a pipeline using `evtura_attributes_v1` must set `tls`
+            with a certificate and key on every protocol it enables;
+            otherwise the change is rejected when the otel snapshot is
+            built. A `tls` block with only a certificate, only a key, or
+            neither is rejected the same way, whether or not a pipeline
+            uses the receiver.
+          example:
+            protocols:
+              grpc:
+                endpoint: "0.0.0.0:4317"
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    Processor:
+      type: object
+      description: >-
+        A pipeline processor component - transforms, filters, or batches
+        telemetry data between the receiver and exporter stages. Referenced
+        by UUID from a `ServicePipeline`'s `processors` list.
+      required:
+        - componentType
+        - identifier
+      properties:
+        componentType:
+          type: string
+          enum: ["processor"]
+          description: Type of component. Always `processor` for this schema.
+          example: processor
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=processor
+            err: "must be specified"
+        identifier:
+          type: string
+          enum: ["attributes", "batch", "filter", "memory_limiter", "evtura_attributes_v1"]
+          description: Which processor implementation this config configures.
+          example: batch
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=attributes batch filter memory_limiter evtura_attributes_v1
+            err: "must be specified and be one of attributes, batch, filter, memory_limiter, evtura_attributes_v1"
+        data:
+          type: object
+          description: >-
+            Processor-specific configuration, shaped according to
+            `identifier`. `evtura_attributes_v1` is evtura's processor that
+            adds the workspace, node and config attributes to Envoy's
+            metrics; evtura's own components carry a version in their name,
+            so an incompatible later version can run next to this one. Its
+            shape is `{include_version_ids: <bool, default false>}`, and
+            `{}` is valid. It attributes each Envoy export to the node that
+            sent it, identified by the listener and cluster version gauges
+            Envoy reports (`listener_manager.lds.version`,
+            `cluster_manager.cds.version`). evtura serves each node version
+            strings that only that node receives, and changes them with every
+            configuration change and at least daily. An earlier value stays
+            valid until five minutes after the proxy has accepted a newer one
+            for both listeners and clusters. An export whose gauges carry no
+            valid value of one node is passed on with every data point
+            `unattributed`. The processor removes every version gauge
+            (listener, cluster and route configuration) from its output, and
+            any `evtura.*` attribute the sender set. Every data point gets
+            `evtura.scope`: `workspace`
+            (attributed to configs of one workspace, named in
+            `evtura.workspaces`), `bootstrap` (the node's own bootstrap
+            resources), `node_health` or `node_inventory` (node-level
+            metrics), or `unattributed`. Only `workspace` points belong to a
+            workspace's configs. `include_version_ids` also adds
+            `evtura.version_ids` to data points and
+            `evtura.node_version_id` to the resource; both change with
+            every config or node update, so each update starts new series.
+            It must see each export as Envoy sent it: in a pipeline that
+            uses it, only `memory_limiter` may come before it, and the
+            pipeline may receive only from receivers, not from connectors.
+            A receiver that feeds such a pipeline must use TLS, with a
+            certificate and key (`evtura_cert` or `cert_pem`/`key_pem`),
+            on every protocol it enables, since the
+            version gauges identify the node. A change that breaks any of
+            these rules is rejected when the otel snapshot is built. A
+            pipeline on the same receiver that doesn't use the processor
+            receives Envoy's metrics as sent, version gauges included, and
+            with them each proxy's current credential; use a separate
+            receiver for such a pipeline. Other identifiers follow the standard
+            upstream OpenTelemetry Collector config shape for that
+            processor type.
+            For `filter`, only OTTL conditions are accepted
+            (`metrics.metric`, `metrics.datapoint`, `traces.span`,
+            `traces.spanevent`, `logs.log_record`); its older
+            `include`/`exclude` match settings are rejected once a pipeline
+            uses the processor. Limits for `attributes` and `filter`: a
+            regular expression (an action's `pattern`, or an
+            `include`/`exclude` value with `match_type: regexp`) is at most
+            1024 bytes, with at most 64 per processor; an OTTL condition is
+            at most 4096 bytes, with at most 64 per processor; an
+            `attributes` processor has at most 64 actions; and when
+            `regexp.cacheenabled` is true, `regexp.cachemaxnumentries` must
+            be between 1 and 10000.
+          example:
+            include_version_ids: false
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    Exporter:
+      type: object
+      description: >-
+        A pipeline exporter component - sends telemetry data out of the
+        collector to a backend. Referenced by UUID from a
+        `ServicePipeline`'s `exporters` list.
+      required:
+        - componentType
+        - identifier
+        - data
+      properties:
+        componentType:
+          type: string
+          enum: ["exporter"]
+          description: Type of component. Always `exporter` for this schema.
+          example: exporter
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=exporter
+            err: "must be specified"
+        identifier:
+          type: string
+          enum: ["otlp", "otlphttp", "prometheusremotewrite", "nop"]
+          description: Which exporter implementation this config configures.
+          example: otlp
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=otlp otlphttp prometheusremotewrite nop
+            err: "must be specified(otlp, otlphttp, prometheusremotewrite, nop)"
+        data:
+          type: object
+          description: >-
+            Exporter-specific configuration, shaped according to
+            `identifier` (e.g. `endpoint`/`tls` for `otlp`). `otlphttp`
+            sends OTLP over HTTP: `endpoint` is the base URL, to which
+            `/v1/metrics`, `/v1/traces` or `/v1/logs` is appended, or
+            `metrics_endpoint`, `traces_endpoint` and `logs_endpoint` give
+            the full URL per signal; every signal of a pipeline that uses
+            it needs one of the two. The `tls` block of `otlp` and
+            `otlphttp` names certs by UUID: `evtura_ca` verifies the
+            backend with the cert's CA chain (as `ca_pem`), and
+            `evtura_cert` presents the cert's certificate and key as a
+            client certificate. `prometheusremotewrite` takes them in
+            `http.tls`, or in the top-level `tls` when `http` is not set
+            (with `http` set, a top-level reference is rejected, since the
+            exporter would not use it). The same rules as for receivers
+            apply: file paths are rejected, inline `ca_pem`, `cert_pem` and
+            `key_pem` are accepted but not with the key that stands for
+            them, and the cert must exist, be enabled, be shared with the
+            config's workspace and have the part the key uses. `nop`
+            accepts an empty object and discards all data - useful for
+            testing a pipeline without a real backend.
+          example:
+            endpoint: "otel-collector.example.com:4317"
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    Connector:
+      type: object
+      description: >-
+        A pipeline connector component - bridges two pipelines, acting as an
+        exporter for the upstream pipeline and a receiver for the downstream
+        one. A single connector's UUID can therefore appear in either a
+        `ServicePipeline`'s `exporters` list or its `receivers` list,
+        depending on which side of the bridge that pipeline is on, but not
+        in both lists of one pipeline. `forward` passes data of the same
+        signal from the pipelines that export into it to the pipelines
+        that receive from it. A use is connected only while a matching
+        pipeline on the other side exists and is enabled; until then that
+        use is left out of the running collector, and the connector's
+        `publishStatus.inactiveReason` says which uses are not connected.
+        A change that would make pipelines feed themselves through
+        connectors is refused. Pipelines in other workspaces that the
+        connector is shared with can only receive from it: only pipelines
+        of the connector's own workspace can export into it. Its sharing
+        settings decide which workspaces' pipelines can use it at all:
+        with `selectedWorkspaces`, list the connector's own workspace too,
+        or its own pipelines can't use it; with `none`, no pipeline can use
+        it, its own workspace's included.
+        `evtura_workspace_v1` gives each workspace only its own metrics: a
+        pipeline of the connector's workspace that uses
+        `evtura_attributes_v1` exports into it, and every pipeline that
+        receives from it gets the data points of its own workspace's
+        configs (`evtura.scope` `workspace`), plus the node-level data
+        points the connector's admin settings grant its workspace
+        (`nodeScopes`, `defaultNodeScopes`), from proxies of the
+        connector's own workspace only. What a pipeline receives carries
+        `evtura.node_id`, `evtura.node_uuid` and `evtura.workspace` (the
+        receiving workspace) on the resource, and `evtura.uuids` and
+        `evtura.scope` on each data point; the cluster ID, the proxy's
+        workspace and the version IDs are removed. Its `data` must be
+        `{}`. An error from one receiving pipeline (an exporter with no
+        sending queue, or a full one) is returned to the sender, and the
+        export fails for every receiving pipeline; exporters queue and
+        retry by default, so a backend that is down for a while fails
+        nothing.
+      required:
+        - componentType
+        - identifier
+      properties:
+        componentType:
+          type: string
+          enum: ["connector"]
+          description: Type of component. Always `connector` for this schema.
+          example: connector
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=connector
+            err: "must be specified"
+        identifier:
+          type: string
+          enum: ["forward", "evtura_workspace_v1"]
+          description: Which connector implementation this config configures.
+          example: forward
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=forward evtura_workspace_v1
+            err: "must be specified(forward, evtura_workspace_v1)"
+        data:
+          type: object
+          description: Connector-specific configuration, shaped according to `identifier`.
+          example: {}
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    Extension:
+      type: object
+      description: >-
+        A collector extension component - adds cross-cutting capabilities
+        (e.g. authentication) that pipeline components can opt into, rather
+        than sitting directly in the data path. An auth extension is used
+        by a receiver or exporter that names its config uuid in an
+        `authenticator` (for an `otlp` receiver,
+        `protocols.grpc.auth.authenticator` or
+        `protocols.http.auth.authenticator`; for an exporter,
+        `auth.authenticator`). Only components in the extension's own
+        workspace can use it, whatever its sharing settings, because it
+        holds a credential; the extension must also be shared so it can be
+        referenced, and must not be disabled. While a component uses it,
+        it cannot be deleted or disabled.
+      required:
+        - componentType
+        - identifier
+      properties:
+        componentType:
+          type: string
+          enum: ["extension"]
+          description: Type of component. Always `extension` for this schema.
+          example: extension
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=extension
+            err: "must be specified"
+        identifier:
+          type: string
+          enum: ["basicauth", "bearertokenauth"]
+          description: Which extension implementation this config configures.
+          example: bearertokenauth
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=basicauth bearertokenauth
+            err: "must be specified(basicauth, bearertokenauth)"
+        data:
+          type: object
+          description: >-
+            Extension-specific configuration, shaped according to
+            `identifier`. `basicauth` is a server authenticator for a
+            receiver, with `htpasswd.inline` (htpasswd lines,
+            `user:hash` with a bcrypt, MD5, SHA or SSHA hash), or a client
+            authenticator for an exporter, with `client_auth.username` and
+            `client_auth.password`, not both. `bearertokenauth` works on
+            both sides, with `token` or `tokens`, and optionally `scheme`
+            (default `Bearer`) and `header` (default `Authorization`).
+            evtura places no files on its members, so `htpasswd.file` and
+            `filename` are rejected. `client_auth.password`, `token`,
+            `tokens` and `htpasswd.inline` are secrets. An exporter sends an
+            authenticator's credentials only over TLS, so a gRPC `otlp`
+            exporter that uses one cannot set `tls.insecure`, and every
+            endpoint of an `otlphttp` or `prometheusremotewrite` exporter
+            that uses one must be an `https://` URL.
+          example:
+            scheme: Bearer
+            token: "<token>"
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    ServicePipeline:
+      type: object
+      description: >-
+        Wires a set of receivers, processors, and exporters (referenced by
+        UUID) together into one telemetry pipeline for a single signal type
+        (metrics, traces, or logs). This is the only component type that
+        references other config components rather than external systems.
+      required:
+        - componentType
+        - identifier
+      properties:
+        componentType:
+          type: string
+          enum: ["servicePipeline"]
+          description: >-
+            Type of component. Always `servicePipeline` for this schema. Note:
+            the underlying validator also accepts the legacy capitalized form
+            `ServicePipeline` for this field, but only the lowercase
+            `servicePipeline` is a documented, schema-valid value - clients
+            should always send the lowercase form.
+          example: servicePipeline
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=servicePipeline ServicePipeline
+            err: "must be specified"
+        identifier:
+          type: string
+          description: Which telemetry signal this pipeline handles.
+          enum: ["metrics", "traces", "logs"]
+          example: metrics
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=metrics traces logs
+            err: "must be specified(metrics, traces, logs)"
+        receivers:
+          type: array
+          description: >-
+            UUIDs of the `Receiver` (or `Connector`, acting as a receiver)
+            config components feeding this pipeline. A connector can be
+            listed here or in `exporters`, but not in both of one pipeline.
+            A connector that belongs to another workspace can be listed
+            only here, once its sharing admits this pipeline's workspace.
+            A connector with no pipeline exporting into it, for this
+            pipeline's signal, is not an error; while it has none, that
+            use is left out of the running collector.
+          minItems: 1
+          example: ["018f4d2e-e1a2-70b3-8c4d-9e5f0a1b2c3d"]
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        processors:
+          type: array
+          description: UUIDs of the `Processor` config components applied in this pipeline, in order.
+          minItems: 1
+          example: ["018f4d2e-f2b3-71c4-9d5e-0a1b2c3d4e5f"]
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        exporters:
+          type: array
+          description: >-
+            UUIDs of the `Exporter` (or `Connector`, acting as an exporter)
+            config components this pipeline sends data to. A connector
+            listed here must belong to this pipeline's workspace; a
+            connector from another workspace can only be received from.
+            A connector with no pipeline receiving from it, for this
+            pipeline's signal, is not an error; while it has none, that
+            use is left out of the running collector.
+          minItems: 1
+          example: ["018f4d2e-03c4-72d5-ae6f-1b2c3d4e5f60"]
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    ConfigAdmin:
+      $ref: './common.yaml#/components/schemas/OtelConfigAdmin'
+    ConfigQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /configs when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the otel config this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          description: admin_update covers both PUT and PATCH
+            /configs/{uuid}/admin - the two aren't distinguished once
+            queued.
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same config committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'error'
+            means an internal problem occurred while processing - not a
+            rejection of the request itself. 'aborted' means processing
+            was cancelled before finishing, without either succeeding or
+            being rejected. 'waiting' means the change is held by a
+            validation workflow (the workflow gate), is waiting for the
+            cluster to confirm it, or is waiting for the snapshot it
+            changes to be validated; it resumes by itself, and
+            statusMessage says what it waits for.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: Details on why processing failed, if status is
+            failed; while status is waiting, the validation workflow's
+            progress.
+        createdAt:
+          type: string
+          format: date-time
+    ConfigQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    ConfigQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigQueueForList"

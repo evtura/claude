@@ -1,0 +1,27 @@
+// Excerpted from the Envoy API (https://github.com/envoyproxy/envoy).
+// Copyright Envoy Project Authors. Modified (trimmed) by Evtura LLC.
+// SPDX-License-Identifier: Apache-2.0
+
+// Trimmed excerpt, vendored from the pinned Envoy v1.40.0 API for offline
+// reference — see reference/runtime.md for the full discussion.
+//
+// Full upstream source (untrimmed, with prose docs):
+//   envoy/service/runtime/v3/rtds.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/service/runtime/v3/rtds.proto
+//
+// This file is complete — the `Runtime` message has only these two fields.
+
+syntax = "proto3";
+
+package envoy.service.runtime.v3;
+
+import "google/protobuf/struct.proto";
+import "validate/validate.proto";
+
+message Runtime {
+  // Runtime resource name. This makes the Runtime a self-describing xDS
+  // resource.
+  string name = 1 [(validate.rules).string = {min_len: 1}];
+
+  google.protobuf.Struct layer = 2;
+}

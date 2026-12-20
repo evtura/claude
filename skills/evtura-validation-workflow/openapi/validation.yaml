@@ -1,0 +1,2553 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: Validation Workflow API
+  description: >-
+    Validation workflows are AI-driven checks that gate a resource's
+    create, update, delete, or admin update: when a matching definition exists, the
+    resource change is held until the workflow finishes and only
+    commits if the workflow approves it.
+
+    This API is available at two base URLs, offering the same set of
+    endpoints with different scope:
+
+    - /api/v1/validation/workflow - global definitions, which can gate
+    changes across any workspace. Requires a wildcard-scoped grant.
+
+    - /api/v1/workspaces/validation/workflow - definitions scoped to a
+    single workspace, which can only gate changes within that
+    workspace.
+
+    Every endpoint below is described once and applies to both base
+    URLs; where a field or an endpoint's behavior differs between them,
+    that's called out explicitly (e.g. `workspace` is required when
+    creating a definition at the workspace URL, and must be omitted at
+    the global URL).
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+servers:
+  - url: /api/v1/validation/workflow
+    description: Global definitions - requires a wildcard-scoped grant.
+  - url: /api/v1/workspaces/validation/workflow
+    description: Definitions scoped to a single workspace.
+
+paths:
+  /definitions:
+    get:
+      description: List workflow definitions. At the workspace URL,
+        `workspace` is required and scopes the list to that workspace's
+        own definitions. At the global URL it's ignored - every global
+        definition is returned.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspaceOptional"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of workflow definitions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new workflow definition. Refused (423) when its
+        workspace is locked, and (403) when its workspace's
+        allowedResourceTypes leaves out validation/workflow. Queued rather
+        than applied synchronously - poll GET
+        /definitions/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status; once done, fetch the definition itself
+        for the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowDefinitionUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /definitions/{uuid}:
+    get:
+      description: Get the specified workflow definition.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/fields"
+      responses:
+        "200":
+          description: The workflow definition.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinition"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the workflow definition. Queued rather than
+        applied synchronously - poll GET
+        /definitions/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowDefinitionUserProvidedPut"
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the workflow definition via an RFC
+        7396 JSON Merge Patch document - any subset of
+        WorkflowDefinitionUserProvidedPut's fields; a field set to `null`
+        resets it. Queued the same way as PUT above - indistinguishable
+        from a PUT once enqueued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of WorkflowDefinitionUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified workflow definition. Queued rather
+        than applied synchronously - poll GET
+        /definitions/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status. Prevented while this definition is
+        still referenced by anything relying on it. Once the delete is
+        applied the definition is gone (GET returns 404); its runs keep
+        their own copy of it.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /definitions/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete requests) for
+        this definition uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /definitions/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued definition change.
+        The row persists after processing completes (done or failed)
+        until the cleanup sweep removes it - fetch the definition itself
+        for the authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /definitions/{uuid}/admin:
+    get:
+      description: Get the definition's lock/disable state, and - for a
+        global definition - which workspaces' events it matches
+        (appliesTo).
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Lock and/or disable the definition, and - for a global
+        definition - replace which workspaces' events it matches
+        (appliesTo; a full replace like every other field here - omit it
+        to reset to allWorkspaces, not to leave it unchanged). Rejected
+        (400) on a workspace-scoped definition. Queued rather than
+        applied synchronously - poll GET
+        /definitions/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowDefinitionAdmin"
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the definition's lock/disable/
+        appliesTo state via an RFC 7396 JSON Merge Patch document - any
+        subset of WorkflowDefinitionAdmin's fields; an omitted field is
+        left unchanged (unlike PUT's full-replace semantics). Queued the
+        same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of WorkflowDefinitionAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+
+  /subflows:
+    get:
+      description: List subflows. At the workspace URL, `workspace` is
+        required and scopes the list to that workspace's own subflows.
+        At the global URL it's ignored - every global subflow is
+        returned.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspaceOptional"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of subflows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubflowList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new subflow. Refused (423) when its workspace
+        is locked, and (403) when its workspace's allowedResourceTypes
+        leaves out validation/subflow. Queued rather than applied
+        synchronously - poll GET /subflows/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status; once done, fetch
+        the subflow itself for the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubflowUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /subflows/{uuid}:
+    get:
+      description: Get the specified subflow.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/fields"
+      responses:
+        "200":
+          description: The subflow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subflow"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the subflow. Queued rather than applied
+        synchronously - poll GET /subflows/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubflowUserProvidedPut"
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the subflow via an RFC 7396 JSON
+        Merge Patch document - any subset of SubflowUserProvidedPut's
+        fields; a field set to `null` resets it. Queued the same way as
+        PUT above - indistinguishable from a PUT once enqueued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of SubflowUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified subflow. Queued rather than
+        applied synchronously - poll GET /subflows/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status. Prevented while
+        this subflow is still referenced by any WorkflowDefinition's
+        SubflowStage/ParallelSubflowsStage. Once the delete is applied the
+        subflow is gone (GET returns 404).
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /subflows/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete requests) for
+        this subflow uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubflowQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /subflows/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued subflow change. The
+        row persists after processing completes (done or failed) until
+        the cleanup sweep removes it - fetch the subflow itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubflowQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /subflows/{uuid}/admin:
+    get:
+      description: Get the subflow's lock/disable/sharing state.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubflowAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Lock/disable/reshare the subflow - who may reference
+        it is controlled here (`sharing`), not on the main resource body.
+        Queued rather than applied synchronously - poll GET
+        /subflows/{uuid}/queue/{queueUuid} (queueUuid is in the response
+        body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubflowAdmin"
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the subflow's lock/disable/sharing
+        state via an RFC 7396 JSON Merge Patch document - any subset of
+        SubflowAdmin's fields. Queued the same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of SubflowAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+
+  /runs:
+    get:
+      description: List workflow runs. A run is one execution of a
+        workflow definition's graph, created once a matching resource
+        change reaches it. Filter by the triggering resource change's
+        queueUuid to see everything that ran for one resource change, by
+        resourceType/resourceUuid to see everything triggered by a
+        particular resource, by definitionUuid to see every run of one
+        definition, or by status - combining definitionUuid with
+        status=processing answers "which runs of this definition are
+        still running" (status=waiting adds the ones paused on a
+        question). Every row is tagged with its `scope` (global
+        or workspace). At the workspace URL, `workspace` is required and
+        the list includes that workspace's own workspace-scoped runs and
+        the global-scoped runs for changes to resources in that
+        workspace. Global-scoped runs for other workspaces' changes, or
+        for otel snapshots (which belong to no workspace), aren't listed
+        there.
+        Only workspace-scoped runs' full detail is available from this
+        URL, see GET /runs/{runUuid}. At the global URL every run is
+        returned, with full detail always available; `workspace` is
+        optional there, and filters the list the same way as at the
+        workspace URL (that workspace's own runs and the global-scoped
+        runs for changes to its resources).
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspaceOptional"
+        - name: queueUuid
+          in: query
+          description: Filter to runs triggered by this queued resource
+            change.
+          schema:
+            type: string
+        - name: resourceType
+          in: query
+          description: Filter to runs triggered by this resource type
+            (e.g. envoy/server).
+          schema:
+            type: string
+        - name: resourceUuid
+          in: query
+          description: Filter to runs triggered by this resource uuid.
+          schema:
+            type: string
+        - name: definitionUuid
+          in: query
+          description: Filter to runs of this workflow definition,
+            regardless of which resource change triggered each one.
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Filter to runs in this status, one of a run's own
+            statuses - `processing` (running), `waiting` (paused on a
+            question), `done`, `error` or `aborted`.
+          schema:
+            type: string
+            enum: ["processing", "waiting", "done", "error", "aborted"]
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+      responses:
+        "200":
+          description: List of workflow runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRunList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /runs/{runUuid}:
+    get:
+      description: Get the full per-stage graph status for one workflow
+        run. From the workspace URL, a global-scoped run for a change to a
+        resource in that workspace is rejected with 403 - a global
+        workflow's internal stages and prompts could reveal the admin's
+        validation logic to workspace users. Any run outside that
+        workspace (another workspace's run, or a global-scoped run for
+        another workspace's change or for an otel snapshot) is 404, the
+        same as a run that doesn't exist. From the global URL, any run's
+        full detail can be viewed.
+      parameters:
+        - name: runUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The workflow run, including full per-stage status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /runs/abort:
+    post:
+      description: Abort whichever single run is currently active for the
+        given queueUuid, if any, and fail the underlying resource
+        change. Addressed by queueUuid rather than runUuid for
+        convenience - a caller may not know the active run's own UUID at
+        the moment it wants to abort, and there is never more than one
+        run active for a queueUuid at a time. At the global URL any active
+        run can be aborted. At the workspace URL, `workspace` is required,
+        and the active run can be aborted only when its change is to a
+        resource in that workspace, or when it is that workspace's own
+        workspace-scoped run (for example its workflow reviewing another
+        workspace's config attaching to one of its configs). Any other
+        run answers 404, the same as a queueUuid with no active run, and
+        is left running.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowAbortRequest"
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /runs/{runUuid}/questions:
+    get:
+      description: List the Manual Input questions asked so far during
+        this run, in the order they were asked. Same visibility rule as
+        GET /runs/{runUuid} - at the workspace URL, a global-scoped run's
+        questions are 403 for a change in that workspace, since question
+        text is admin-authored content, and any run outside that
+        workspace is 404.
+      parameters:
+        - name: runUuid
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+      responses:
+        "200":
+          description: List of questions for this run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowQuestionList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /runs/{runUuid}/questions/{id}:
+    get:
+      description: Get a single question by its per-run sequential id.
+        Same visibility rule as GET /runs/{runUuid}/questions.
+      parameters:
+        - name: runUuid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: Sequential within this run only, starting at 1.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The question.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowQuestion"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /runs/{runUuid}/questions/{id}/answer:
+    post:
+      description: Answer a pending Manual Input question, resuming the
+        paused run. Requires editor+ role for this run's own scope
+        (workspace editor for a workspace-scoped run, wildcard-scoped
+        editor for a global one) - answering materially influences
+        whether the gated resource change commits. Returns 409 if the
+        question has already been answered, or if the run has since left
+        the paused state for any other reason (finished, aborted). 404 if
+        `id` hasn't been asked yet in this run. The same visibility rule
+        as reading the question applies - a global-scoped run's question
+        can be answered only at the global URL (403 at the URL of the
+        workspace its change is in, 404 at any other workspace URL), and
+        a workspace-scoped run's only through its own workspace (404 from
+        any other). A refused answer leaves the question unanswered.
+      parameters:
+        - name: runUuid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowAnswer"
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+
+components:
+  schemas:
+    # ---- Definitions ----
+
+    WorkflowApplicability:
+      type: object
+      description: Which workspaces' events a global definition matches.
+        Meaningless (ignored, may be omitted) on a workspace-scoped
+        definition, which always matches only its own workspace.
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum: ["allWorkspaces", "selectedWorkspaces"]
+          default: "allWorkspaces"
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=allWorkspaces selectedWorkspaces
+            err: "must be one of allWorkspaces or selectedWorkspaces"
+        selected:
+          type: array
+          description: Required and non-empty when type is
+            selectedWorkspaces; ignored otherwise.
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+
+    ResourceType:
+      type: string
+      description: A resource type a workflow definition can target, or a
+        stage can be allowed to read. An envoy/snapshot is validated while
+        queued, before it is committed and served to the node; an
+        otel/snapshot while queued, before it is committed and applied to
+        the collector (both with operation `create_queued`); the others are
+        gated while queued. A definition's resourceTypes can't list
+        `cert`, because certificate changes are not validated by
+        workflows; saving such a definition is refused with 400. A stage's
+        allowedResources may list `cert`, which lets the stage read
+        certificates (without their private keys).
+        otel/snapshot may only be targeted by a global definition (an
+        otel snapshot is cluster-wide and belongs to no workspace), and
+        only runs for one whose appliesTo is unset or allWorkspaces -
+        selectedWorkspaces never matches it.
+      enum:
+        - envoy/server
+        - envoy/node
+        - envoy/config
+        - envoy/snapshot
+        - otel/config
+        - otel/snapshot
+        - cert
+      x-enum-varnames:
+        - ResourceTypeEnvoyServer
+        - ResourceTypeEnvoyNode
+        - ResourceTypeEnvoyConfig
+        - ResourceTypeEnvoySnapshot
+        - ResourceTypeOtelConfig
+        - ResourceTypeOtelSnapshot
+        - ResourceTypeCert
+
+    StageInlineBody:
+      type: object
+      description: >-
+        Whether a queued body is pasted into this stage's first user
+        message. Off unless enabled. For admin_update_queued the request
+        body is the admin settings, and the patch body is the admin patch.
+        The patch body is only inlined when the entry has one: the
+        caller's PATCH, or the most recent merge patch an earlier stage
+        applied with PatchQueuedResource. For an envoy/config change that
+        involves attached configs, the inlined request body comes with
+        `queuedResourceContext`, the same extra fields GetQueuedResource
+        returns (`parent` for an attach_ operation; `attached` and
+        `merged` for a change to a parent config), not filtered by
+        jsonataExpr.
+      properties:
+        enabled:
+          type: boolean
+          default: false
+        jsonataExpr:
+          type: string
+          description: When set, the body is filtered through this
+            JSONata expression and the result is inlined instead.
+            Checked when the definition is saved. The expression may
+            define and call functions, but a function can only be
+            assigned to a variable, called, or passed as the function
+            argument of `$map`, `$filter`, `$reduce`, `$single`, `$sort`,
+            `$each` or `$sift`. A function that calls itself, directly or
+            through other functions, is refused, and so is `$eval`. `~>`
+            must be followed by a function call (`x ~> $uppercase()`). A
+            built-in function's name can't be assigned or used as a
+            parameter. A regular expression can only be written directly
+            as the pattern argument of `$contains`, `$split`, `$match` or
+            `$replace`. At most 64 KiB.
+
+    StageEvturaToolName:
+      type: string
+      description: An Evtura tool a stage can list in evturaTools.
+        GetOtelSettings returns the cluster's otel settings (disabled, the
+        snapshot selection, the settings versionId, and the otel snapshot
+        version the collectors serve, absent when none is usable); it is
+        only available to global validation workflows.
+      enum:
+        - GetResources
+        - ListResources
+        - GetQueuedResource
+        - PatchQueuedResource
+        - GetResourceAdmins
+        - Map
+        - GetOtelSettings
+      x-enum-varnames:
+        - StageEvturaToolGetResources
+        - StageEvturaToolListResources
+        - StageEvturaToolGetQueuedResource
+        - StageEvturaToolPatchQueuedResource
+        - StageEvturaToolGetResourceAdmins
+        - StageEvturaToolMap
+        - StageEvturaToolGetOtelSettings
+
+    StageEvturaTool:
+      type: object
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/StageEvturaToolName"
+        defer:
+          type: boolean
+          default: false
+          description: Sent with deferred loading - the model finds the
+            tool through tool search when it needs it.
+        allowedResources:
+          type: array
+          description: The resource types this tool may act on. Omitted
+            means none, so every tool except Map and GetOtelSettings must
+            list at least one; Map and GetOtelSettings take no resource
+            type and must not list any.
+          items:
+            $ref: "#/components/schemas/ResourceType"
+
+    StageProviderToolName:
+      type: string
+      description: A provider-neutral provider tool name.
+      enum:
+        - web_search
+        - web_fetch
+        - code_execution
+      x-enum-varnames:
+        - StageProviderToolWebSearch
+        - StageProviderToolWebFetch
+        - StageProviderToolCodeExecution
+
+    StageEvturaSkillName:
+      type: string
+      description: >-
+        One of the Evtura-authored skills a stage may attach
+        through `evturaSkills` - vendor-neutral names, realized onto a
+        provider-native skill object. An unknown name is rejected on
+        save.
+      enum:
+        - crafting-envoy-xds
+        - evtura-ai-provider
+        - evtura-cert
+        - evtura-envoy-config
+        - evtura-envoy-node
+        - evtura-envoy-server
+        - evtura-envoy-snapshot
+        - evtura-mcp-server
+        - evtura-otel-config
+        - evtura-otel-snapshot
+        - evtura-overview
+        - evtura-user
+        - evtura-validation-workflow
+        - evtura-workspace
+
+    WorkflowDefinitionUserProvidedPut:
+      type: object
+      required:
+        - name
+        - stages
+        - resourceTypes
+        - operations
+        - provider
+        - model
+      properties:
+        provider:
+          type: string
+          description: AiProvider UUID every agentic stage in this
+            definition's own graph runs on. A Subflow this definition
+            invokes carries its own provider and model and does NOT
+            inherit this one (see SubflowUserProvidedPut).
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        model:
+          type: string
+          description: The default model every agentic stage in this
+            definition runs on - a model id of `provider`'s own
+            configured model set. A stage may override it with its own
+            `model`, from the same provider.
+          example: "claude-opus-5"
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,max=256
+            err: must be specified and within 1-256 chars
+        name:
+          type: string
+          description: Name of this definition. Names need not be unique.
+          example: envoy-server-size-check
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,max=128
+            err: must be specified and within 1-128 chars
+        description:
+          type: string
+          example: Reject envoy server creates that request more than 8
+            replicas without approval.
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: must be within 1-256 chars
+        resourceTypes:
+          type: array
+          description: Which resource types this definition matches.
+            Either snapshot types (envoy/snapshot, otel/snapshot, or both)
+            with operations [create_queued], or queued types with
+            `_queued` operations - never mixed. A definition listing otel/snapshot
+            must be global (workspace omitted); saving a workspace-scoped
+            one fails, since an otel snapshot is cluster-wide and belongs
+            to no workspace. `cert` can't be listed, since certificate
+            changes are not validated by workflows.
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ResourceType"
+          example: ["envoy/server"]
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,dive,oneof=envoy/server envoy/node envoy/config envoy/snapshot otel/config otel/snapshot cert
+            err: "must specify at least one valid resource type"
+        operations:
+          type: array
+          description: Which operations trigger this definition. The four
+            `_queued` operations gate a queued change before it commits;
+            `admin_update_queued` is a change to the resource's admin
+            settings (locked, disabled). For envoy/snapshot and
+            otel/snapshot, `create_queued` is the only operation; it
+            validates a snapshot built for a config change before the
+            snapshot is committed. otel/snapshot runs only for a global
+            definition whose appliesTo is unset or allWorkspaces, never
+            selectedWorkspaces. The three `attach_` operations are for
+            envoy/config only, and run in the workspace of a parent config
+            when another config attaches to it - `attach_create_queued` when
+            an attached config is created, `attach_update_queued` when one is
+            updated, `attach_admin_update_queued` when one is enabled - after
+            the attached config's own workspace's workflows, and see the
+            change, the parent's other attachments and the merged result.
+            Deleting or disabling an attached config runs none of them.
+          minItems: 1
+          items:
+            type: string
+            enum: ["create_queued", "update_queued", "delete_queued", "admin_update_queued", "attach_create_queued", "attach_update_queued", "attach_admin_update_queued"]
+          example: ["create_queued", "update_queued"]
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,dive,oneof=create_queued update_queued delete_queued admin_update_queued attach_create_queued attach_update_queued attach_admin_update_queued
+            err: "must specify at least one of create_queued, update_queued, delete_queued, admin_update_queued, attach_create_queued, attach_update_queued, attach_admin_update_queued"
+        stages:
+          type: array
+          description: The definition's directed-graph structure. Must be
+            a valid DAG with exactly one start stage, exactly one end
+            stage, no cycles, and no dead ends (every stage reachable
+            from the start stage, and able to reach the end stage). At
+            most one stage may target the end stage - the graph must
+            converge to a single point before finishing. At least 3
+            stages are required - a start, an end, and at least one
+            stage in between that actually does something. A definition
+            that fails these checks is rejected when created or updated.
+          minItems: 3
+          items:
+            $ref: "#/components/schemas/WorkflowStage"
+          x-oapi-codegen-extra-tags:
+            validate: required,min=3
+            err: "must specify at least 3 stages (start, end, and at least one processing stage)"
+
+    WorkflowDefinitionUserProvidedPost:
+      description: >-
+        Request body for POST /definitions - the same operation at both
+        the global and workspace base URLs, so the schema doesn't mark
+        `workspace` required: it's required and immutable when creating a
+        definition at the workspace URL, and must be omitted at the
+        global URL. A newly created global definition always starts with
+        appliesTo defaulted to allWorkspaces - like every other
+        admin-tier setting (locked/disabled), it isn't accepted at
+        create time at all; change it afterward via PUT/PATCH
+        .../admin.
+      allOf:
+        - $ref: "#/components/schemas/WorkflowDefinitionUserProvidedPut"
+        - type: object
+          properties:
+            workspace:
+              type: string
+              description: Required and immutable when creating a
+                definition at the workspace URL; must be absent at the
+                global URL.
+              example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,uuid
+                err: "must be a valid uuid"
+
+    WorkflowDefinitionSystemGenerated:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for this definition.
+          example: "018f4d2e-3b4c-7d55-9e6f-1a2b3c4d5e6f"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented
+            on every update.
+          example: 1
+        versionTrigger:
+          $ref: "./common.yaml#/components/schemas/VersionTrigger"
+        locked:
+          type: boolean
+          description: Whether this definition is locked. While it's locked, a PUT,
+            PATCH or DELETE of the definition is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            definition can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this definition is disabled - a disabled
+            definition stops matching any resource mutation, but is not
+            deleted. A disabled definition holds none of its AI provider,
+            models or subflows, so they may be disabled, narrowed or
+            deleted; enabling it checks each of them again, as for a new
+            reference, and is refused with 400, naming the one that is no
+            longer usable. Set via PUT/PATCH .../admin.
+          example: false
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+
+    WorkflowDefinitionAdmin:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/ResourceAdminSettingsBase"
+        - type: object
+          properties:
+            appliesTo:
+              description: Which workspaces' events this global
+                definition matches. Meaningless (must be absent) on a
+                workspace-scoped definition, which always matches only
+                its own workspace - rejected with 400 if supplied there.
+                Defaults to allWorkspaces if omitted on a global
+                definition (both on initial creation, before any
+                .../admin call, and on a later PUT here - PUT is a full
+                replace of every field in this schema, not a merge; use
+                PATCH to change just one field).
+              allOf:
+                - $ref: "#/components/schemas/WorkflowApplicability"
+
+    WorkflowDefinition:
+      description: A single validation workflow definition.
+      allOf:
+        - $ref: "#/components/schemas/WorkflowDefinitionSystemGenerated"
+        - $ref: "#/components/schemas/WorkflowDefinitionUserProvidedPost"
+
+    WorkflowDefinitionList:
+      type: object
+      description: A page of workflow definitions.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          example: 0
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowDefinitionForList"
+
+    WorkflowDefinitionForList:
+      type: object
+      description: Summary view of a definition as returned by the list
+        endpoint. Does not include `stages` - fetch the individual
+        definition for that.
+      properties:
+        uuid:
+          type: string
+          example: "018f4d2e-3b4c-7d55-9e6f-1a2b3c4d5e6f"
+        versionId:
+          type: integer
+          format: int64
+          example: 1
+        workspace:
+          type: string
+          description: Absent for a global definition.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        name:
+          type: string
+          example: envoy-server-size-check
+        description:
+          type: string
+        locked:
+          type: boolean
+          example: false
+        disabled:
+          type: boolean
+          example: false
+        synced:
+          type: boolean
+          description: Whether this definition's current version is
+            synced to every cluster member.
+          example: true
+        resourceTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResourceType"
+          example: ["envoy/server"]
+        operations:
+          type: array
+          items:
+            type: string
+            enum: ["create_queued", "update_queued", "delete_queued", "admin_update_queued", "attach_create_queued", "attach_update_queued", "attach_admin_update_queued"]
+          example: ["create_queued", "update_queued"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+
+    WorkflowDefinitionQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /definitions when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the definition this entry is for.
+          example: "018f4d2e-3b4c-7d55-9e6f-1a2b3c4d5e6f"
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          description: Processing status of this queue entry. `waiting`
+            means it's still being processed (e.g. structural
+            validation is still running) - `statusMessage` may include
+            progress detail; poll again. `error` means an internal
+            problem occurred while processing - not a rejection of the
+            request itself. `aborted` means processing was cancelled
+            before finishing, without either succeeding or being
+            rejected.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    WorkflowDefinitionQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: "018f4d2e-3b4c-7d55-9e6f-1a2b3c4d5e6f"
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+
+    WorkflowDefinitionQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowDefinitionQueueForList"
+
+    # ---- Subflows ----
+    #
+    # A Subflow is a WorkflowDefinition-like resource (same WorkflowStage
+    # DAG, same structural validation) that is never independently
+    # triggered - no resourceTypes/operations/appliesTo - invoked instead
+    # by a SubflowStage or ParallelSubflowsStage from a top-level flow (or
+    # another workspace/global scope's flow it's shared into).
+
+    SubflowUserProvidedPut:
+      type: object
+      required:
+        - name
+        - stages
+        - provider
+        - model
+      properties:
+        name:
+          type: string
+          description: Name of this subflow. Names need not be unique.
+          example: cost-estimate-check
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,max=128
+            err: must be specified and within 1-128 chars
+        description:
+          type: string
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: must be within 1-256 chars
+        provider:
+          type: string
+          description: AiProvider UUID this subflow's own agentic stages
+            run on. A subflow is workflow-like - it declares its own
+            provider and model rather than inheriting the invoking
+            definition's, so it is validated at its own save and a
+            parent's validity never depends on its models.
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        model:
+          type: string
+          description: The default model every agentic stage in this
+            subflow runs on - a model id of `provider`'s own configured
+            model set. A stage may override it with its own `model`.
+          example: "claude-opus-5"
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,max=256
+            err: must be specified and within 1-256 chars
+        stages:
+          type: array
+          description: The subflow's directed-graph structure - the same
+            WorkflowStage vocabulary and structural rules as a
+            WorkflowDefinition's own `stages` (see there, including the
+            minimum of 3 stages), with one addition - a subflow's own
+            stages may not contain a SubflowStage, ParallelSubflowStage or
+            ParallelPromptStage (nesting is restricted to one level). A
+            create or update holding one is queued, and its queue entry
+            fails with the reason in statusMessage.
+          minItems: 3
+          items:
+            $ref: "#/components/schemas/WorkflowStage"
+          x-oapi-codegen-extra-tags:
+            validate: required,min=3
+            err: "must specify at least 3 stages (start, end, and at least one processing stage)"
+
+    SubflowUserProvidedPost:
+      description: >-
+        Request body for POST /subflows - the same operation mounted at
+        both the global and workspace base URLs, so `workspace` can't be
+        conditionally required/forbidden in the schema itself: it's
+        required and immutable when creating a subflow at the workspace
+        URL, and must be omitted at the global URL, each enforced in Go
+        (CreateSubflow's isGlobalMount check) rather than here.
+      allOf:
+        - $ref: "#/components/schemas/SubflowUserProvidedPut"
+        - type: object
+          properties:
+            workspace:
+              type: string
+              description: Required and immutable when creating a
+                subflow at the workspace URL; must be absent at the
+                global URL.
+              example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,uuid
+                err: "must be a valid uuid"
+
+    SubflowSystemGenerated:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for this subflow.
+          example: "018f5a00-0000-7000-8000-000000000010"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented
+            on every update.
+          example: 1
+        versionTrigger:
+          $ref: "./common.yaml#/components/schemas/VersionTrigger"
+        locked:
+          type: boolean
+          description: Whether this subflow is locked. While it's locked, a PUT,
+            PATCH or DELETE of the subflow is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            subflow can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this subflow is disabled - a disabled
+            subflow can no longer be invoked, but is not deleted. A
+            disabled subflow holds neither its AI provider nor its models,
+            so they may be disabled, narrowed or deleted; enabling it checks
+            them again, as for a new reference, and is refused with 400,
+            naming the provider if it is no longer usable. Set via
+            PUT/PATCH .../admin.
+          example: false
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+
+    SubflowAdmin:
+      $ref: "./common.yaml#/components/schemas/ResourceAdminSettings"
+
+    Subflow:
+      description: A single subflow.
+      allOf:
+        - $ref: "#/components/schemas/SubflowSystemGenerated"
+        - $ref: "#/components/schemas/SubflowUserProvidedPost"
+
+    SubflowList:
+      type: object
+      description: A page of subflows.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          example: 0
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubflowForList"
+
+    SubflowForList:
+      type: object
+      description: Summary view of a subflow as returned by the list
+        endpoint. Does not include `stages` - fetch the individual
+        subflow for that.
+      properties:
+        uuid:
+          type: string
+          example: "018f5a00-0000-7000-8000-000000000010"
+        versionId:
+          type: integer
+          format: int64
+          example: 1
+        workspace:
+          type: string
+          description: Absent for a global subflow.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        name:
+          type: string
+          example: cost-estimate-check
+        description:
+          type: string
+        locked:
+          type: boolean
+          example: false
+        disabled:
+          type: boolean
+          example: false
+        synced:
+          type: boolean
+          description: Whether this subflow's current version is synced
+            to every cluster member.
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+
+    SubflowQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /subflows when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the subflow this entry is for.
+          example: "018f5a00-0000-7000-8000-000000000010"
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          description: Processing status of this queue entry - same
+            semantics as WorkflowDefinitionQueueEntry.status.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    SubflowQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: "018f5a00-0000-7000-8000-000000000010"
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+
+    SubflowQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubflowQueueForList"
+
+    # ---- Workflow stages (discriminated union) ----
+
+    WorkflowStage:
+      discriminator:
+        propertyName: type
+        mapping:
+          start: "#/components/schemas/StartStage"
+          end: "#/components/schemas/EndStage"
+          prompt: "#/components/schemas/PromptStage"
+          switchPrompt: "#/components/schemas/SwitchPromptStage"
+          parallelPrompt: "#/components/schemas/ParallelPromptStage"
+          subflow: "#/components/schemas/SubflowStage"
+          parallelSubflow: "#/components/schemas/ParallelSubflowStage"
+      oneOf:
+        - $ref: "#/components/schemas/StartStage"
+        - $ref: "#/components/schemas/EndStage"
+        - $ref: "#/components/schemas/PromptStage"
+        - $ref: "#/components/schemas/SwitchPromptStage"
+        - $ref: "#/components/schemas/ParallelPromptStage"
+        - $ref: "#/components/schemas/SubflowStage"
+        - $ref: "#/components/schemas/ParallelSubflowStage"
+
+    StartStage:
+      type: object
+      description: The workflow's single entry point. "start" and "end"
+        are reserved ids - no other stage may use either as its own id.
+      required: [type, next]
+      properties:
+        id:
+          type: string
+          enum: [start]
+          description: Always "start". Optional - defaults to "start" if
+            omitted. If provided, must be exactly "start"; any other
+            value is rejected.
+          x-oapi-codegen-extra-tags:
+            validate: omitempty,oneof=start
+            err: "must be 'start' if specified - id is system-assigned, omit it to accept the default"
+        type:
+          type: string
+          enum: [start]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=start
+            err: "must be specified"
+        next:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        output:
+          type: string
+          maxLength: 512
+          description: Static text available to `next` as its own
+            previousStageOutput.
+
+    EndStage:
+      type: object
+      description: The workflow's single exit point. Reaching this stage
+        ends the run, using the immediately preceding stage's own output
+        as the run's terminal result.
+      required: [type]
+      properties:
+        id:
+          type: string
+          enum: [end]
+          description: Always "end". Optional - defaults to "end" if
+            omitted. If provided, must be exactly "end"; any other value
+            is rejected.
+          x-oapi-codegen-extra-tags:
+            validate: omitempty,oneof=end
+            err: "must be 'end' if specified - id is system-assigned, omit it to accept the default"
+        type:
+          type: string
+          enum: [end]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=end
+            err: "must be specified"
+
+    EndStageResult:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: The outcome of the workflow run, e.g. "approved"
+            or "rejected".
+        detail:
+          type: string
+
+    PromptStage:
+      type: object
+      required: [id, type, prompt, next]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Stage id. May not contain a "." - the engine
+            reserves "." as the separator in the qualified stage ids it
+            builds for spliced subflow and parallel-branch stages.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified and must not contain a '.'"
+        type:
+          type: string
+          enum: [prompt]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=prompt
+            err: "must be specified"
+        prompt:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        model:
+          type: string
+          description: Overrides the containing workflow's or subflow's
+            default `model` for this stage only. Must be a model of the
+            container's own provider. Omit to use the container's model.
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        effort:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Portable 1-5 reasoning-effort intent, independent
+            of the model. Mapped at run preparation onto the nearest
+            level the effective model actually supports (for Claude
+            1=low, 2=medium, 3=high, 4=xhigh, 5=max; ties resolve
+            downward). Omit to send no effort at all, so the provider
+            applies the model's own default.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=5
+            err: "must be an integer between 1 and 5"
+        next:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        nextOnError:
+          type: string
+          description: Route here on error. If omitted, an error ends the
+            run.
+        inlineRequestBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        inlinePatchBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        evturaTools:
+          type: array
+          description: The Evtura resource tools this stage gets, beyond
+            the engine's own built-ins, which every stage has. Omit for
+            none.
+          items:
+            $ref: "#/components/schemas/StageEvturaTool"
+        providerTools:
+          type: array
+          description: Provider tools this stage gets, by provider-neutral
+            name; each provider maps the name to its own tool.
+          items:
+            $ref: "#/components/schemas/StageProviderToolName"
+        evturaSkills:
+          type: array
+          description: Evtura skill names to attach to this stage's own
+            container, in addition to whatever the resource type
+            mandates. Omit for none beyond the mandatory ones.
+          items:
+            $ref: "#/components/schemas/StageEvturaSkillName"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,oneof=crafting-envoy-xds evtura-ai-provider evtura-cert evtura-envoy-config evtura-envoy-node evtura-envoy-server evtura-envoy-snapshot evtura-mcp-server evtura-otel-config evtura-otel-snapshot evtura-overview evtura-user evtura-validation-workflow evtura-workspace
+            err: "must be a valid Evtura skill name"
+        providerSkills:
+          type: array
+          description: >-
+            Provider-native skill objects, sent verbatim. For
+            a Claude provider this is a container skill object -
+            {type: anthropic|custom, skill_id, version?}.
+          items:
+            type: object
+            additionalProperties: true
+
+    SwitchPromptStage:
+      type: object
+      description: >-
+        Uses an AI-driven decision to choose the next stage from a fixed
+        candidate list. This stage's own response must be JSON of the shape
+        {"next": "<one of allowedNexts>", "output": "<this stage's own
+        output>"}.
+      required: [id, type, prompt, allowedNexts]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Stage id. May not contain a "." - the engine
+            reserves "." as the separator in the qualified stage ids it
+            builds for spliced subflow and parallel-branch stages.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified and must not contain a '.'"
+        type:
+          type: string
+          enum: [switchPrompt]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=switchPrompt
+            err: "must be specified"
+        prompt:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        model:
+          type: string
+          description: Overrides the containing workflow's or subflow's
+            default `model` for this stage only. Must be a model of the
+            container's own provider. Omit to use the container's model.
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        effort:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Portable 1-5 reasoning-effort intent, independent
+            of the model. Mapped at run preparation onto the nearest
+            level the effective model actually supports (for Claude
+            1=low, 2=medium, 3=high, 4=xhigh, 5=max; ties resolve
+            downward). Omit to send no effort at all, so the provider
+            applies the model's own default.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=5
+            err: "must be an integer between 1 and 5"
+        allowedNexts:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: Closed candidate list this stage's own decision
+            must choose from.
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1
+            err: "must specify at least one allowed next stage"
+        nextOnError:
+          type: string
+        inlineRequestBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        inlinePatchBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        evturaTools:
+          type: array
+          description: The Evtura resource tools this stage gets, beyond
+            the engine's own built-ins, which every stage has. Omit for
+            none.
+          items:
+            $ref: "#/components/schemas/StageEvturaTool"
+        providerTools:
+          type: array
+          description: Provider tools this stage gets, by provider-neutral
+            name; each provider maps the name to its own tool.
+          items:
+            $ref: "#/components/schemas/StageProviderToolName"
+        evturaSkills:
+          type: array
+          description: Evtura skill names to attach to this stage's own
+            container, in addition to whatever the resource type
+            mandates. Omit for none beyond the mandatory ones.
+          items:
+            $ref: "#/components/schemas/StageEvturaSkillName"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,oneof=crafting-envoy-xds evtura-ai-provider evtura-cert evtura-envoy-config evtura-envoy-node evtura-envoy-server evtura-envoy-snapshot evtura-mcp-server evtura-otel-config evtura-otel-snapshot evtura-overview evtura-user evtura-validation-workflow evtura-workspace
+            err: "must be a valid Evtura skill name"
+        providerSkills:
+          type: array
+          description: >-
+            Provider-native skill objects, sent verbatim. For
+            a Claude provider this is a container skill object -
+            {type: anthropic|custom, skill_id, version?}.
+          items:
+            type: object
+            additionalProperties: true
+
+    ParallelPromptBranch:
+      type: object
+      required: [id, prompt]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Branch name, unique within this stage - keys this
+            branch's own entry in the stage's own branchOutputs array.
+            May not contain a "." - the engine reserves "." as the
+            separator in the qualified stage ids it builds for each
+            branch.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified, must be unique within this stage, and must not contain a '.'"
+        prompt:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        model:
+          type: string
+          description: Overrides the containing workflow's or subflow's
+            default `model` for this stage only. Must be a model of the
+            container's own provider. Omit to use the container's model.
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        effort:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Portable 1-5 reasoning-effort intent, independent
+            of the model. Mapped at run preparation onto the nearest
+            level the effective model actually supports (for Claude
+            1=low, 2=medium, 3=high, 4=xhigh, 5=max; ties resolve
+            downward). Omit to send no effort at all, so the provider
+            applies the model's own default.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=5
+            err: "must be an integer between 1 and 5"
+        inlineRequestBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        inlinePatchBody:
+          $ref: "#/components/schemas/StageInlineBody"
+        evturaTools:
+          type: array
+          description: The Evtura resource tools this stage gets, beyond
+            the engine's own built-ins, which every stage has. Omit for
+            none.
+          items:
+            $ref: "#/components/schemas/StageEvturaTool"
+        providerTools:
+          type: array
+          description: Provider tools this stage gets, by provider-neutral
+            name; each provider maps the name to its own tool.
+          items:
+            $ref: "#/components/schemas/StageProviderToolName"
+        evturaSkills:
+          type: array
+          description: Evtura skill names to attach to this stage's own
+            container, in addition to whatever the resource type
+            mandates. Omit for none beyond the mandatory ones.
+          items:
+            $ref: "#/components/schemas/StageEvturaSkillName"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,oneof=crafting-envoy-xds evtura-ai-provider evtura-cert evtura-envoy-config evtura-envoy-node evtura-envoy-server evtura-envoy-snapshot evtura-mcp-server evtura-otel-config evtura-otel-snapshot evtura-overview evtura-user evtura-validation-workflow evtura-workspace
+            err: "must be a valid Evtura skill name"
+        providerSkills:
+          type: array
+          description: >-
+            Provider-native skill objects, sent verbatim. For
+            a Claude provider this is a container skill object -
+            {type: anthropic|custom, skill_id, version?}.
+          items:
+            type: object
+            additionalProperties: true
+
+    WaitForSpec:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [all, majority, count]
+          description: "all: every branch must complete. majority: more
+            than half of the branches must complete. count: a specific
+            number of branches must complete, given by the count field -
+            once that many have completed, the remaining branches are
+            cancelled and their output is discarded."
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=all majority count
+            err: "must be specified"
+        count:
+          type: integer
+          minimum: 1
+          description: Required when mode is count; ignored otherwise.
+            Must be at least 1 and must not exceed the number of
+            declared branches.
+          x-oapi-codegen-extra-tags:
+            validate: required_if=Mode count,omitempty,gt=0
+            err: "must be specified when mode is count, must be at least 1, and must not exceed the number of branches"
+
+    ParallelPromptStage:
+      type: object
+      required: [id, type, branches, waitFor, next]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Stage id. May not contain a "." - the engine
+            reserves "." as the separator in the qualified stage ids it
+            builds for spliced subflow and parallel-branch stages.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified and must not contain a '.'"
+        type:
+          type: string
+          enum: [parallelPrompt]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=parallelPrompt
+            err: "must be specified"
+        branches:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/ParallelPromptBranch"
+          x-oapi-codegen-extra-tags:
+            validate: required,min=2,dive
+            err: "must specify at least two branches"
+        waitFor:
+          allOf:
+            - $ref: "#/components/schemas/WaitForSpec"
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        next:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        nextOnError:
+          type: string
+
+    ParallelSubflowBranch:
+      type: object
+      required: [id, subflow]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Branch name, unique within this stage - keys this
+            branch's own entry in the stage's own branchOutputs array.
+            May not contain a "." - the engine reserves "." as the
+            separator in the qualified stage ids it builds for each
+            branch.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified, must be unique within this stage, and must not contain a '.'"
+        subflow:
+          type: string
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+
+    ParallelSubflowStage:
+      type: object
+      required: [id, type, branches, waitFor, next]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Stage id. May not contain a "." - the engine
+            reserves "." as the separator in the qualified stage ids it
+            builds for spliced subflow and parallel-branch stages.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified and must not contain a '.'"
+        type:
+          type: string
+          enum: [parallelSubflow]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=parallelSubflow
+            err: "must be specified"
+        branches:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/ParallelSubflowBranch"
+          x-oapi-codegen-extra-tags:
+            validate: required,min=2,dive
+            err: "must specify at least two branches"
+        waitFor:
+          allOf:
+            - $ref: "#/components/schemas/WaitForSpec"
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        next:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        nextOnError:
+          type: string
+
+    SubflowStage:
+      type: object
+      required: [id, type, subflow, next]
+      properties:
+        id:
+          type: string
+          pattern: "^[^.]+$"
+          description: Stage id. May not contain a "." - the engine
+            reserves "." as the separator in the qualified stage ids it
+            builds for spliced subflow and parallel-branch stages.
+          x-oapi-codegen-extra-tags:
+            validate: required,excludes=.
+            err: "must be specified and must not contain a '.'"
+        type:
+          type: string
+          enum: [subflow]
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=subflow
+            err: "must be specified"
+        subflow:
+          type: string
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        next:
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+        nextOnError:
+          type: string
+
+    # ---- Runs ----
+
+    WorkflowRunList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowRunForList"
+
+    WorkflowRunForList:
+      type: object
+      properties:
+        runUuid:
+          type: string
+          example: "018f4d2e-e3c4-7077-be8c-af8f2e6f5cbb"
+        scope:
+          type: string
+          enum: ["global", "workspace"]
+        queueUuid:
+          type: string
+          description: The triggering resource change's queueUuid. Filter
+            list requests on this to see every run for one queued
+            resource change. Absent for a run validating a snapshot
+            version (see snapshotVersionId).
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        snapshotVersionId:
+          type: integer
+          format: int64
+          description: The snapshot version of `resourceType` this run
+            validates - for `envoy/snapshot`, the ticket of the node's queued
+            snapshot (see the node's snapshot queue); for `otel/snapshot`,
+            the ticket of the queued otel snapshot (see the otel snapshot
+            queue). Absent for other queued changes.
+          example: 411
+        resourceType:
+          type: string
+          example: "envoy/server"
+        operation:
+          type: string
+          description: The definition operation the run validates, such as
+            update_queued or create_queued.
+          example: "update_queued"
+        resourceUuid:
+          type: string
+        definitionUuid:
+          type: string
+        definitionName:
+          type: string
+        status:
+          type: string
+          description: No separate `pending`/queued value - a run row
+            only exists once it's already started, and a not-yet-claimed
+            run still reports `processing`. `aborted` covers both an
+            explicit user abort and a run cancelled as a losing Join
+            straggler within its own graph.
+          enum: ["processing", "waiting", "done", "error", "aborted"]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+
+    ParallelBranchStatus:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [processing, blocked, done, error, cancelled]
+          description: cancelled applies when the stage's own waitFor mode
+            is count or majority and this branch was still processing (or
+            blocked) when the threshold was reached by other branches.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        output:
+          type: string
+          description: This branch's own recorded output, once it has one.
+            Absent while the branch is still processing.
+        pendingQuestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowQuestion"
+          description: Present only when status is blocked.
+
+    WorkflowStageStatus:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+          description: cancelled applies to a parallelPrompt/
+            parallelSubflow branch's own flat entry when that branch was
+            still in flight at the moment other branches satisfied the
+            stage's own waitFor threshold - the same meaning the nested
+            branches[] view already reports for it.
+          enum: ["pending", "processing", "done", "error", "skipped", "cancelled"]
+        input:
+          type: object
+        output:
+          type: object
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        branches:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParallelBranchStatus"
+          description: Populated only for parallelPrompt/parallelSubflow
+            stages - one entry per branch, visible while the stage is
+            still running.
+
+    WorkflowRun:
+      allOf:
+        - $ref: "#/components/schemas/WorkflowRunForList"
+        - type: object
+          properties:
+            stages:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkflowStageStatus"
+
+    WorkflowAbortRequest:
+      type: object
+      required: [queueUuid]
+      properties:
+        queueUuid:
+          type: string
+          description: Aborts whichever single run is currently active for
+            this queueUuid, if any, and fails the underlying pending
+            resource-queue entry.
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+
+    # ---- Manual Input questions & answers ----
+
+    WorkflowQuestionList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowQuestion"
+
+    WorkflowQuestion:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Sequential within this run only, starting at 1 -
+            never reused, immutable once answered.
+          example: 1
+        stageId:
+          type: string
+          description: The stage's id that asked this question.
+        question:
+          type: object
+          description: The question text and its expected answer shape.
+          properties:
+            text:
+              type: string
+              description: The question to pose.
+            answerType:
+              type: object
+              description: The expected shape of the question's answer.
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  description: The answer shape the asking stage's own
+                    AskHuman tool call requested - the same three-value
+                    vocabulary that tool's own input_schema declares.
+                  enum: ["text", "number", "enum"]
+                values:
+                  type: array
+                  description: The allowed answer values. Required and
+                    non-empty when type is enum; ignored otherwise.
+                  items:
+                    type: string
+        answer:
+          type: string
+          nullable: true
+          description: Null until answered. Immutable once set.
+        askedAt:
+          type: string
+          format: date-time
+        answeredAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    WorkflowAnswer:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          description: Free-text answer to this question's `question`.
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"

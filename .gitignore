@@ -1,0 +1,5 @@
+/dist/
+shim/node_modules/
+.DS_Store
+.vscode/
+.claude/settings.local.json

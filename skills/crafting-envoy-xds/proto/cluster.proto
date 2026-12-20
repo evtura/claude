@@ -1,0 +1,140 @@
+// Excerpted from the Envoy API (https://github.com/envoyproxy/envoy).
+// Copyright Envoy Project Authors. Modified (trimmed) by Evtura LLC.
+// SPDX-License-Identifier: Apache-2.0
+
+// Trimmed excerpt, vendored from the pinned Envoy v1.40.0 API for offline
+// reference — see reference/cluster.md for the full discussion. Comments
+// are copied verbatim (not reworded) but long ones are truncated with
+// "...". `Cluster` is very large upstream (~1,145 lines — circuit
+// breakers, outlier detection, subset load balancing, ring-hash/maglev/
+// least-request-specific config, TransportSocketMatch, DNS resolution
+// config, and more) so this is trimmed hard, to just the fields this
+// skill discusses. See the full source for everything else.
+//
+// Note found while vendoring (not previously called out in
+// reference/cluster.md): `type` (DiscoveryType) is NOT a plain optional
+// field — it's one option of a `oneof cluster_discovery_type`, the other
+// being `cluster_type` (a custom/pluggable cluster type). Leaving both
+// unset is what "defaults to STATIC" actually means structurally.
+//
+// Full upstream source (untrimmed, with prose docs):
+//   envoy/config/cluster/v3/cluster.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/cluster/v3/cluster.proto
+
+syntax = "proto3";
+
+package envoy.config.cluster.v3;
+
+import "envoy/config/core/v3/base.proto";
+import "envoy/config/core/v3/health_check.proto";
+import "envoy/config/endpoint/v3/endpoint.proto";
+import "google/protobuf/duration.proto";
+import "validate/validate.proto";
+
+message Cluster {
+  // Refer to load balancer type architecture overview section for
+  // information on each type.
+  enum DiscoveryType {
+    // Refer to the static discovery type for an explanation.
+    STATIC = 0;
+
+    // Refer to the strict DNS discovery type for an explanation.
+    STRICT_DNS = 1;
+
+    // Refer to the logical DNS discovery type for an explanation.
+    LOGICAL_DNS = 2;
+
+    // Refer to the service discovery type (EDS) for an explanation.
+    EDS = 3;
+
+    // Refer to the original destination discovery type for an explanation.
+    ORIGINAL_DST = 4;
+  }
+
+  // Refer to load balancer type architecture overview section for
+  // information on each type.
+  enum LbPolicy {
+    reserved 4;
+    reserved "ORIGINAL_DST_LB";
+
+    // Refer to the round robin load balancing policy for an explanation.
+    ROUND_ROBIN = 0;
+
+    // Refer to the least request load balancing policy for an explanation.
+    LEAST_REQUEST = 1;
+
+    // Refer to the ring hash load balancing policy for an explanation.
+    RING_HASH = 2;
+
+    // Refer to the random load balancing policy for an explanation.
+    RANDOM = 3;
+
+    // Refer to the Maglev load balancing policy for an explanation.
+    MAGLEV = 5;
+
+    // This load balancer type must be specified if the configured cluster
+    // provides a cluster specific load balancer. ...
+    CLUSTER_PROVIDED = 6;
+
+    // Use the new `load_balancing_policy` field to determine the LB
+    // policy. This has been deprecated in favor of using the
+    // `load_balancing_policy` field without setting any value in
+    // `lb_policy`.
+    LOAD_BALANCING_POLICY_CONFIG = 7;
+  }
+
+  // Configuration to use different transport sockets for different
+  // endpoints. (`TransportSocketMatch` message not vendored — see full
+  // source; not discussed in reference/cluster.md.)
+  // repeated TransportSocketMatch transport_socket_matches = 43;
+
+  // Supplies the name of the cluster which must be unique across all clusters.
+  // The cluster name is used when emitting :ref:`statistics <config_cluster_manager_cluster_stats>`
+  // if :ref:`alt_stat_name <envoy_v3_api_field_config.cluster.v3.Cluster.alt_stat_name>` is not provided.
+  // Any `:` in the cluster name will be converted to `_` when emitting statistics.
+  string name = 1 [(validate.rules).string = {min_len: 1}];
+
+  // The exclusive service discovery type used for this cluster.
+  oneof cluster_discovery_type {
+    // The service discovery type to use for resolving the cluster.
+    DiscoveryType type = 2 [(validate.rules).enum = {defined_only: true}];
+
+    // The custom cluster type. (`CustomClusterType` message not vendored.)
+    // CustomClusterType cluster_type = 38;
+  }
+
+  // Configuration to use for EDS updates for the Cluster.
+  EdsClusterConfig eds_cluster_config = 3;
+
+  // The timeout for new network connections to hosts in the cluster.
+  // If not set, a default value of 5s will be used.
+  google.protobuf.Duration connect_timeout = 4 [(validate.rules).duration = {gt {}}];
+
+  // The load balancer type to use when picking a host in the cluster.
+  LbPolicy lb_policy = 6 [(validate.rules).enum = {defined_only: true}];
+
+  // Configuration to use for load balancing when `type` is STATIC,
+  // STRICT_DNS, or LOGICAL_DNS. Setting this is required for those
+  // discovery types (this field supersedes the deprecated `hosts` field).
+  // Setting this also allows non-EDS cluster types to contain embedded
+  // EDS-equivalent endpoint assignments.
+  endpoint.v3.ClusterLoadAssignment load_assignment = 33;
+
+  // Optional active health checking configuration for the cluster. If no
+  // configuration is specified no health checking will be done and all
+  // cluster members will be considered healthy at all times.
+  repeated core.v3.HealthCheck health_checks = 8 [(validate.rules).repeated = {max_items: 8}];
+
+  // Optional custom transport socket implementation to use for upstream connections.
+  // To setup TLS, set a transport socket with name `envoy.transport_sockets.tls` and
+  // UpstreamTlsContext in the `typed_config`.
+  // If no transport socket configuration is specified, new connections
+  // will be set up with plaintext.
+  core.v3.TransportSocket transport_socket = 24;
+
+  // ...many more fields not discussed in reference/cluster.md: circuit
+  // breakers, outlier_detection, common_lb_config, lb_subset_config,
+  // ring_hash_lb_config, least_request_lb_config, dns_lookup_family,
+  // dns_refresh_rate, upstream_connection_options, and others — see the
+  // full source above.
+}

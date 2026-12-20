@@ -1,0 +1,104 @@
+// Excerpted from the Envoy API (https://github.com/envoyproxy/envoy).
+// Copyright Envoy Project Authors. Modified (trimmed) by Evtura LLC.
+// SPDX-License-Identifier: Apache-2.0
+
+// Trimmed excerpt, vendored from the pinned Envoy v1.40.0 API for offline
+// reference — see reference/listener.md for the full discussion. Comments
+// are copied verbatim (not reworded) but long ones are truncated with
+// "...". `Listener` itself is large (~337 lines upstream, mostly fields
+// unrelated to what this skill discusses — draining, UDP/QUIC config,
+// connection balancing, TFO, MPTCP, etc.) so it's trimmed hard, to just
+// `name`, `address`, `filter_chains`, and `default_filter_chain`. See the
+// full source for everything else.
+//
+// Full upstream source (untrimmed, with prose docs):
+//   envoy/config/listener/v3/listener.proto
+//   envoy/config/listener/v3/listener_components.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/listener/v3/listener.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/listener/v3/listener_components.proto
+
+syntax = "proto3";
+
+package envoy.config.listener.v3;
+
+import "envoy/config/core/v3/address.proto";
+import "envoy/config/core/v3/base.proto";
+import "google/protobuf/any.proto";
+import "validate/validate.proto";
+
+message Listener {
+  // The unique name by which this listener is known. If no name is provided,
+  // Envoy will allocate an internal UUID for the listener. If the listener is to be dynamically
+  // updated or removed via LDS a unique name must be provided.
+  string name = 1;
+
+  // The address that the listener should listen on. In general, the address must be unique, ...
+  // Required unless `api_listener` or `listener_specifier` is populated.
+  core.v3.Address address = 2;
+
+  // A list of filter chains to consider for this listener. The FilterChain
+  // with the most specific FilterChainMatch criteria is used on a
+  // connection.
+  repeated FilterChain filter_chains = 3;
+
+  // The default filter chain if none of the filter chain matches. If no default filter chain is
+  // supplied, the connection will be closed. The filter chain match is ignored in this field.
+  FilterChain default_filter_chain = 25;
+
+  // ...many more fields not discussed in reference/listener.md: stat_prefix,
+  // filter_chain_matcher, use_original_dst, per_connection_buffer_limit_bytes,
+  // metadata, drain_type, listener_filters, udp_listener_config, api_listener,
+  // connection_balance_config, enable_reuse_port, access_log, bind_to_port,
+  // enable_mptcp, and others — see the full source above.
+}
+
+message FilterChain {
+  // The criteria to use when matching a connection to this filter chain.
+  FilterChainMatch filter_chain_match = 1;
+
+  // A list of individual network filters that make up the filter chain for
+  // connections established with the listener. Order matters as the filters are
+  // processed sequentially as connection events happen. Note: If the filter
+  // list is empty, the connection will close by default.
+  repeated Filter filters = 3;
+
+  // Optional custom transport socket implementation to use for downstream connections.
+  // To setup TLS, set a transport socket with name `envoy.transport_sockets.tls` and
+  // DownstreamTlsContext in the `typed_config`.
+  // If no transport socket configuration is specified, new connections
+  // will be set up with plaintext.
+  core.v3.TransportSocket transport_socket = 6;
+
+  // The unique name (or empty) by which this filter chain is known.
+  string name = 7;
+
+  // ...metadata, use_proxy_proto (deprecated), transport_socket_connect_timeout,
+  // on_demand_configuration — see the full source above.
+}
+
+// Only the fields this skill discusses (server_names, for SNI-based
+// selection); FilterChainMatch has many more (destination_port,
+// prefix_ranges, source_type, source_prefix_ranges, source_ports,
+// transport_protocol, application_protocols) — see the full source above.
+message FilterChainMatch {
+  // If non-empty, a list of server names (e.g. SNI for TLS protocol) to consider when determining
+  // a filter chain match. Those values will be compared against the server names of a new
+  // connection, when detected by one of the listener filters.
+  repeated string server_names = 11;
+}
+
+message Filter {
+  // The name of the filter configuration.
+  string name = 1 [(validate.rules).string = {min_len: 1}];
+
+  oneof config_type {
+    // Filter specific configuration which depends on the filter being
+    // instantiated. See the supported filters for further documentation.
+    google.protobuf.Any typed_config = 4;
+
+    // Configuration source specifier for an extension configuration discovery
+    // service. In case of a failure and without the default configuration, the
+    // listener closes the connections.
+    core.v3.ExtensionConfigSource config_discovery = 5;
+  }
+}

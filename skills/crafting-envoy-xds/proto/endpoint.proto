@@ -1,0 +1,104 @@
+// Excerpted from the Envoy API (https://github.com/envoyproxy/envoy).
+// Copyright Envoy Project Authors. Modified (trimmed) by Evtura LLC.
+// SPDX-License-Identifier: Apache-2.0
+
+// Trimmed excerpt, vendored from the pinned Envoy v1.40.0 API for offline
+// reference — see reference/endpoint.md for the full discussion. Comments
+// are copied verbatim (not reworded) but long ones are truncated with
+// "..."; nested messages not discussed in reference/endpoint.md (Policy,
+// Endpoint.HealthCheckConfig, Endpoint.AdditionalAddress, LbEndpointList,
+// the lb_config oneof) are omitted — see the full files below for those.
+//
+// Full upstream source (untrimmed, with prose docs):
+//   envoy/config/endpoint/v3/endpoint.proto
+//   envoy/config/endpoint/v3/endpoint_components.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/endpoint/v3/endpoint.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/endpoint/v3/endpoint_components.proto
+
+syntax = "proto3";
+
+package envoy.config.endpoint.v3;
+
+import "envoy/config/core/v3/address.proto";
+import "envoy/config/core/v3/health_check.proto";
+import "google/protobuf/wrappers.proto";
+import "validate/validate.proto";
+
+message ClusterLoadAssignment {
+  // Name of the cluster. This will be the service_name value if specified
+  // in the cluster EdsClusterConfig.
+  string cluster_name = 1 [(validate.rules).string = {min_len: 1}];
+
+  // List of endpoints to load balance to.
+  repeated LocalityLbEndpoints endpoints = 2;
+
+  // Map of named endpoints that can be referenced in LocalityLbEndpoints.
+  // [#not-implemented-hide:]
+  map<string, Endpoint> named_endpoints = 5;
+
+  // Load balancing policy settings. (Policy message not vendored — see
+  // full source; not discussed in reference/endpoint.md.)
+  // Policy policy = 4;
+}
+
+message LocalityLbEndpoints {
+  // Identifies location of where the upstream hosts run.
+  core.v3.Locality locality = 1;
+
+  // Metadata to provide additional information about the locality endpoints in aggregate.
+  core.v3.Metadata metadata = 9;
+
+  // The group of endpoints belonging to the locality specified.
+  repeated LbEndpoint lb_endpoints = 2;
+
+  // Optional: Per priority/region/zone/sub_zone weight; at least 1. ...
+  google.protobuf.UInt32Value load_balancing_weight = 3 [(validate.rules).uint32 = {gte: 1}];
+
+  // Optional: the priority for this LocalityLbEndpoints. If unspecified this will
+  // default to the highest priority (0). ...
+  uint32 priority = 5 [(validate.rules).uint32 = {lte: 128}];
+
+  // Optional: Per locality proximity value which indicates how close this
+  // locality is from the source locality. ...
+  google.protobuf.UInt32Value proximity = 6;
+}
+
+message LbEndpoint {
+  // Upstream host identifier or a named reference.
+  oneof host_identifier {
+    Endpoint endpoint = 1;
+
+    // [#not-implemented-hide:]
+    string endpoint_name = 5;
+  }
+
+  // Optional health status when known and supplied by EDS server.
+  core.v3.HealthStatus health_status = 2;
+
+  // The endpoint metadata specifies values that may be used by the load
+  // balancer to select endpoints in a cluster for a given request. ...
+  core.v3.Metadata metadata = 3;
+
+  // The optional load balancing weight of the upstream host; at least 1.
+  // ... If unspecified, will be treated as 1.
+  google.protobuf.UInt32Value load_balancing_weight = 4 [(validate.rules).uint32 = {gte: 1}];
+}
+
+message Endpoint {
+  // The upstream host address. ...
+  core.v3.Address address = 1;
+
+  // The optional health check configuration is used as configuration for the
+  // health checker to contact the health checked host. (HealthCheckConfig
+  // message not vendored — see full source.)
+  // HealthCheckConfig health_check_config = 2;
+
+  // The hostname associated with this endpoint. This hostname is not used for routing or address
+  // resolution. ...
+  string hostname = 3;
+
+  // An ordered list of addresses that together with `address` comprise the
+  // list of addresses for an endpoint. ... (AdditionalAddress message not
+  // vendored — see full source.)
+  // repeated AdditionalAddress additional_addresses = 4;
+}

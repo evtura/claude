@@ -1,0 +1,719 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: Envoy server management API
+  description: >-
+    Manage Envoy management (xDS/ADS) servers.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+  version: 1.0.0
+servers:
+  - url: /api/v1/envoy
+
+paths:
+  /servers:
+    get:
+      description: Return the list of servers.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspace"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of servers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new management server. The create is queued
+        rather than applied synchronously - poll
+        GET /servers/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status; once done, fetch the server itself for
+        the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /servers/{uuid}:
+    get:
+      description: Get the specified management server.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Succesfully returned the specified server object.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the management server. Queued rather than
+        applied synchronously - poll GET /servers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerUserProvidedPut"
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the server via an RFC 7396 JSON Merge
+        Patch document - any subset of ServerUserProvidedPut's fields; a
+        field set to `null` resets it. Queued the same way as PUT above -
+        indistinguishable from a PUT once enqueued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ServerUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified resource. Queued rather than
+        applied synchronously - poll GET /servers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+        While the server is enabled and any Envoy proxy is connected
+        through it, the delete fails, with or without `forceDelete`, and
+        the entry's statusMessage names the connected nodes. Stop those
+        proxies, or disable the server first, which disconnects them;
+        connected proxies never block a disabled server's delete.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /servers/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete/admin_update
+        requests) for this server uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /servers/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued server change. The
+        row persists after processing completes (done or failed) until
+        the cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /servers/{uuid}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings. Queued rather than
+        applied synchronously - poll GET /servers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+        Disabling a server stops its listener on every cluster member and
+        disconnects every Envoy proxy connected through it, even while
+        proxies are connected. Envoy keeps serving its last configuration
+        but gets no updates. Enabling the server starts its listener
+        again; the proxies reconnect on their own and are sent their
+        node's current configuration.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerAdmin'
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of `disabled`/
+        `locked`. Queued the same way as PUT above, and disabling or
+        enabling the server has the same effect on its listener and
+        connected proxies.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of ServerAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+components:
+  schemas:
+    ServerList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerForList"
+    Server:
+      allOf:
+        - $ref: "#/components/schemas/ServerSystemGenerated"
+        - $ref: "#/components/schemas/ServerUserProvidedPost"
+    ServerForList:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for the server.
+          example: "018f4d2e-b3d4-7e55-9c6a-8f6d0c4e3a27"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the server's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `synced` instead.
+          example: 411
+        workspace:
+          type: string
+          description: UUID of the workspace this server belongs to.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        name:
+          type: string
+          description: Name of the server.
+          example: "xds1"
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created.
+          example: "2026-01-12T09:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was last updated.
+          example: "2026-01-19T11:20:00Z"
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was deleted. Only set for
+            soft-deleted resources.
+          example: "2026-02-03T10:00:00Z"
+        synced:
+          type: boolean
+          description: Whether the server's current version has been applied
+            to all cluster members. Equivalent to
+            `clusterSyncStatus.syncedToAllMembers` on the single-resource view;
+            fetch the resource directly for details on any lagging members.
+          example: true
+        activeOnAllMembers:
+          type: boolean
+          description: Whether the ADS gRPC listener for this server is up
+            and serving on every cluster member. Equivalent to
+            `runtimeStatus.activeOnAllMembers` on the single-resource view;
+            fetch the resource directly for details on any members that
+            aren't active.
+          example: true
+    ServerUserProvidedPost:
+      allOf:
+        - $ref: '#/components/schemas/ServerUserProvidedPut'
+        - type: object
+          required:
+            - workspace
+          properties:
+            workspace:
+              type: string
+              description: Workspace the resource belongs to. This is required and must
+                be a valid Workspace uuid
+              example: 018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: required,uuid
+                err: "must be specified and be a valid uuid"
+    ServerUserProvidedPut:
+      type: object
+      required:
+        - address
+        - port
+        - tls
+      properties:
+        name:
+          type: string
+          description: |
+            Name of this resource. Names need not be unique.
+          example: xds1
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: must be within 1-128 chars
+        description:
+          type: string
+          description: Description of this resource.
+          example: xds1 description
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: must be within 1-256 chars
+        address:
+          type: string
+          description: IP address (IPv4 or IPv6) each cluster member binds to for this
+            server's ADS (xDS) gRPC listener, which Envoy nodes connect to
+            for configuration. An enabled server's address and port can't
+            overlap another enabled server's, in any workspace - the same
+            port with the same address, or with 0.0.0.0 or ::, which bind
+            every address. A create, a change of address or port, or
+            enabling a disabled server that would overlap is refused with
+            409. A disabled server holds no port.
+          example: 127.0.0.1
+          x-oapi-codegen-extra-tags:
+            validate: required,ip
+            err: "is invalid"
+        port:
+          type: integer
+          description: Port each cluster member binds to for this server's
+            ADS (xDS) gRPC listener. See `address` for the ports other
+            servers hold. When the deployment limits the ports it exposes
+            for envoy servers (ENVOY_SERVER_EXPOSED_PORT_RANGES), a create
+            or a port change outside them is refused with 400. A member
+            that can't bind because the address is in use (for example by
+            another process) reports `error` and keeps retrying until it
+            binds.
+          example: 24412
+          minimum: 1024
+          maximum: 65535
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1024,max=65535
+            err: "must be between 1024-65535"
+        tls:
+          $ref: "./common.yaml#/components/schemas/TLSServerConfig"
+          description: Server-side TLS config for the ADS gRPC listener.
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "is required"
+        accessKeys:
+          type: array
+          description: Shared-secret tokens Envoy nodes must present (in their
+            node metadata) to connect to this server. A node is accepted if
+            at least one of its keys matches one of these. Required (must be
+            non-empty, max 10 keys, each 1-128 chars) unless
+            `disableAccessKeyCheck` is true. The keys are checked when a node
+            connects and on each of its later requests, and a connected node
+            makes a new request only after a config change is pushed to it.
+            So removing a key, or turning the check back on, cuts off a
+            connected node that no longer passes only with the next config
+            change pushed to it; until then it stays connected.
+          example: ["prod-node-key-1", "prod-node-key-2"]
+          maxItems: 10
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=10,dive,min=1,max=128
+            err: "only 10 access keys are allowed, each between 1-128 characters"
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        disableAccessKeyCheck:
+          type: boolean
+          description: Skip the access key check entirely, accepting any
+            node regardless of `accessKeys`.
+          example: false
+    ServerSystemGenerated:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for the server.
+          example: "018f4d2e-b3d4-7e55-9c6a-8f6d0c4e3a27"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the server's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `clusterSyncStatus` instead.
+          example: 411
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+          description: Reason the current version was created.
+        createdAt:
+          type: string
+          description: Created time.
+          format: date-time
+          example: "2026-01-12T09:00:00Z"
+        updatedAt:
+          type: string
+          description: Updated time.
+          format: date-time
+          example: "2026-01-19T11:20:00Z"
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+          example: "2026-02-03T10:00:00Z"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        clusterSyncStatus:
+          $ref: './common.yaml#/components/schemas/ClusterSyncStatus'
+          description: Cluster-wide sync status for the server's current
+            version, including whether it has been applied to all cluster
+            members and details for any members that are lagging behind.
+        runtimeStatus:
+          $ref: "#/components/schemas/ServerRuntimeStatus"
+          description: Whether this server's ADS gRPC listener is actually
+            up and serving on each cluster member, as distinct from whether
+            its config has been synced (see `clusterSyncStatus`).
+    ServerRuntimeStatus:
+      type: object
+      properties:
+        activeOnAllMembers:
+          type: boolean
+          description: Whether the ADS gRPC listener for this server is up
+            and serving on every cluster member.
+          example: false
+        details:
+          type: array
+          description: One entry for each cluster member whose ADS gRPC
+            listener for this server isn't up, so callers can see which
+            members are affected and why. Empty when the listener is up on
+            every member.
+          items:
+            $ref: "#/components/schemas/ServerStatusDetail"
+    ServerStatusDetail:
+      type: object
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID.
+          example: "member2"
+        status:
+          type: string
+          description: Whether the ADS gRPC listener is up on this member.
+          enum: ["unknown", "up", "down", "error"]
+          example: "down"
+        errorMessage:
+          type: string
+          description: What went wrong. Present only when `status` is `error`.
+          example: "listen tcp 127.0.0.1:24412: bind: address already in use"
+    ServerAdmin:
+      $ref: './common.yaml#/components/schemas/ResourceAdminSettingsBase'
+    ServerQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /servers when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the server this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          description: admin_update covers both PUT and PATCH
+            /servers/{uuid}/admin - the two aren't distinguished once
+            queued.
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same server committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'error'
+            means an internal problem occurred while processing - not a
+            rejection of the request itself. 'aborted' means processing
+            was cancelled before finishing, without either succeeding or
+            being rejected. 'waiting' means the change is held by a
+            validation workflow (the workflow gate); statusMessage shows
+            its progress.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: Details on why processing failed, if status is
+            failed; while status is waiting, the validation workflow's
+            progress.
+        createdAt:
+          type: string
+          format: date-time
+    ServerQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    ServerQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerQueueForList"

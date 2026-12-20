@@ -1,0 +1,6 @@
+{
+  "name": "evtura-profile-badge",
+  "version": "0.1.0",
+  "description": "Shows which Evtura MCP shim profile each mcp__evtura__* tool call ran under, plus the active profile in the status line",
+  "types": "./types/index.d.ts"
+}

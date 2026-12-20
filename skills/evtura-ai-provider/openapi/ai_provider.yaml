@@ -1,0 +1,752 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: Claude AI Provider API
+  description: >-
+    API specification for managing Claude AI providers and their embedded
+    models. The vendor is implied by the path - a second vendor gets its own
+    spec under /api/v1/ai/<vendor>.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field, such as a read-only field copied from a GET response, is refused
+    with 400.
+  version: 1.0.0
+servers:
+  - url: /api/v1/ai/claude
+
+paths:
+  /providers:
+    get:
+      description: Return the list of AI providers. Unscoped/global - not
+        filtered by workspace, since AiProvider has no workspace of its
+        own. See GET /api/v1/workspaces/{uuid}/ai-providers
+        (workspaces.yaml) for the filtered, secret-redacted view a
+        workspace user can see.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of AI providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProviderList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new AI provider, with its full initial set of
+        models embedded (at least one is required). Queued rather than
+        applied synchronously - poll GET /providers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status. Every model in
+        the request is checked for connectivity before anything is
+        written - the create fails outright if any model is unreachable,
+        naming which one and why; nothing is persisted in that case, and
+        a successfully created provider has, by construction, already had
+        every model confirmed reachable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiProviderUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /providers/{uuid}:
+    get:
+      description: Get the specified AI provider, with its live models
+        embedded. apiKey is never returned.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Successfully returned the specified AI provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProvider"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Replace the specified AI provider's content, including
+        its full live models array (required, at least one - a full
+        replace, not a diff; a model id absent from the array is
+        removed, subject to being unreferenced elsewhere). Every model in
+        the resulting set is checked before anything is written,
+        unconditionally - even a model whose id is unchanged from
+        what's already live - and the whole update is rejected if any
+        model fails, naming which one and why; the previous version is
+        untouched in that case. The check matches the requested model
+        ids against the Claude account's own model list, together with
+        the required evtura skill list, via the Claude API - there is no
+        per-model reachability probe. Queued rather
+        than applied synchronously - poll
+        GET /providers/{uuid}/queue/{queueUuid} (queueUuid is in the
+        response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiProviderUserProvidedPut"
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the AI provider via an RFC 7396 JSON
+        Merge Patch document - any subset of AiProviderUserProvidedPut's
+        fields; a field set to `null` resets it. models may be omitted to
+        mean "unchanged" (ordinary merge-patch semantics for an omitted
+        field) - but if included, it replaces the full live set exactly
+        like PUT, with the same connectivity-gating and at-least-one-model
+        requirement. Queued the same way as PUT above - indistinguishable
+        from a PUT once enqueued.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of AiProviderUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified AI provider (and its embedded
+        models with it - models have no independent existence). Refused
+        while an enabled workflow definition or subflow uses the provider
+        or one of its models; a disabled or deleted one doesn't count,
+        nor does an earlier version of one. Queued rather than
+        applied synchronously - poll GET /providers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /providers/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete requests) for
+        this provider uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /providers/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued AI provider change.
+        The entry only reaches 'done' once every model in the request has
+        been validated and the write has actually happened. Validation
+        resolves in a single pass (two Claude API calls in total, not one
+        per model), so no progress message is emitted in between. The row
+        persists after processing completes (done or failed) until the
+        cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /providers/{uuid}/admin:
+    get:
+      description: Get the provider's lock/disable/sharing state.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProviderAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Lock/disable/reshare the provider - who may reference
+        its models (`sharing`) is controlled here, not on the main
+        resource body, and applies uniformly to every model under this
+        provider - there is no per-model sharing. There's no
+        selfWorkspaceOnly option here (unlike ResourceSharingSettings
+        elsewhere) - this provider has no home workspace for "self" to
+        mean anything - so the effective default when omitted (both on
+        initial creation and on a later PUT here - PUT is a full replace
+        of every field in this schema) is none. Queued rather than
+        applied synchronously - poll GET /providers/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiProviderAdmin"
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the provider's lock/disable/sharing
+        state via an RFC 7396 JSON Merge Patch document - any subset of
+        AiProviderAdmin's fields. Queued the same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of AiProviderAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+
+components:
+  schemas:
+    AiProviderType:
+      type: string
+      description: The provider's vendor. Always "claude" - this resource
+        lives under /api/v1/ai/claude and the vendor is implied by the
+        path, so it is never accepted on a request body. Returned on
+        reads so a client holding only a UUID can tell what it has.
+      enum: ["claude"]
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,oneof=claude
+        err: "must be claude"
+
+    AiProviderList:
+      type: object
+      description: A page of AI providers. Unscoped/global, not scoped to
+        a workspace - see the /providers GET description.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          example: 0
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 1
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiProviderForList"
+    AiProviderForList:
+      type: object
+      description: Summary view of an AI provider as returned by the list endpoint.
+      properties:
+        uuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        versionId:
+          type: integer
+          format: int64
+          example: 1
+        locked:
+          type: boolean
+          example: false
+        disabled:
+          type: boolean
+          example: false
+        name:
+          type: string
+          example: anthropic-primary
+        provider:
+          type: string
+          enum: ["claude"]
+          example: claude
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+        synced:
+          type: boolean
+          description: Whether the current version has been applied to
+            every cluster member. Fetch the resource directly (syncStatus)
+            for per-member detail. Unrelated to model connectivity - see
+            AiProviderSystemGenerated.
+          example: true
+
+    AiProvider:
+      allOf:
+        - $ref: "#/components/schemas/AiProviderSystemGenerated"
+        - $ref: "#/components/schemas/AiProviderUserProvidedRead"
+
+    AiProviderUserProvidedRead:
+      description: The user-provided fields as a read returns them - the PUT
+        body's fields except `apiKey`, which is never returned.
+      type: object
+      required:
+        - models
+      properties:
+        name:
+          type: string
+          example: anthropic-primary
+        description:
+          type: string
+          example: Primary Claude account for the platform team.
+        apiUrl:
+          type: string
+          example: "https://api.anthropic.com"
+          description: The Claude API base URL override, if one is set.
+        models:
+          type: array
+          description: The provider's models.
+          items:
+            $ref: "#/components/schemas/AiModelEntry"
+
+    AiProviderUserProvidedPut:
+      type: object
+      required:
+        - models
+        - apiKey
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          example: anthropic-primary
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: "length must be between 1-128"
+        description:
+          type: string
+          minLength: 1
+          maxLength: 256
+          example: Primary Claude account for the platform team.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        apiUrl:
+          type: string
+          minLength: 1
+          maxLength: 512
+          example: "https://api.anthropic.com"
+          description: Optional override for the Claude API base URL - the
+            origin only (scheme, host and optional port), with no /v1 path,
+            because evtura appends /v1/... itself. Omit it to use the
+            default (https://api.anthropic.com).
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=512
+            err: "length must be between 1-512"
+        apiKey:
+          type: string
+          description: >-
+            Write-only - omitted entirely from every read response. Required
+            on every PUT (and therefore POST) - PUT is a full replace and
+            there is no way to read the current value back to resupply it
+            unchanged. PATCH may omit it to mean unchanged, per ordinary
+            merge-patch semantics.
+          minLength: 1
+          maxLength: 512
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=512
+            err: "length must be between 1-512"
+        models:
+          type: array
+          minItems: 1
+          description: Full live set of models under this provider - at
+            least one, always. Required on every PUT (and therefore
+            POST); PATCH may omit it to mean unchanged, per ordinary
+            merge-patch semantics. A PUT/PATCH that includes this field
+            replaces the set entirely, matched by id - an id absent
+            from the new set is removed; an id present in both with an
+            unchanged id is untouched.
+          items:
+            $ref: "#/components/schemas/AiModelEntry"
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+            err: "at least one model is required"
+
+    AiProviderUserProvidedPost:
+      description: The create body. Identical to the PUT body - the
+        vendor is part of the path, not the payload - but kept as its own
+        schema so a vendor-specific create field can be added without
+        touching PUT.
+      allOf:
+        - $ref: "#/components/schemas/AiProviderUserProvidedPut"
+
+    AiProviderSharingSettings:
+      description: Like common.yaml's ResourceSharingSettings, but without
+        selfWorkspaceOnly - this provider has no home workspace for
+        "self" to mean anything, so that option is omitted entirely
+        rather than accepted and then rejected.
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum: ["none", "selectedWorkspaces", "allWorkspaces"]
+          default: "none"
+          description: |
+            none - This resource cannot be referenced.
+            selectedWorkspaces - Selected workspaces
+            allWorkspaces - All workspaces
+          example: "selectedWorkspaces"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=none selectedWorkspaces allWorkspaces
+            err: "must be one of none, selectedWorkspaces, or allWorkspaces"
+        selected:
+          type: array
+          description: |
+            The workspaces allowed to use the resource when `type` is `selectedWorkspaces`. Only that
+            type keeps a list: with any other type the list is dropped, and isn't shown. To go back to
+            `selectedWorkspaces`, name the workspaces again.
+          example: ["018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"]
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+
+    AiProviderAdmin:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/ResourceAdminSettingsBase"
+        - type: object
+          properties:
+            sharing:
+              description: Which workspaces may reference ANY model under
+                this provider. Applies uniformly to every model under
+                this provider - there is no per-model sharing.
+              allOf:
+                - $ref: "#/components/schemas/AiProviderSharingSettings"
+
+    AiProviderSystemGenerated:
+      type: object
+      required:
+        - provider
+      properties:
+        uuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        provider:
+          $ref: "#/components/schemas/AiProviderType"
+        versionId:
+          type: integer
+          format: int64
+          example: 1
+        versionTrigger:
+          $ref: "./common.yaml#/components/schemas/VersionTrigger"
+        locked:
+          type: boolean
+          description: Whether this provider is locked. While it's locked, a PUT,
+            PATCH or DELETE of the provider is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            provider can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this provider is disabled - none of its
+            models may newly be referenced while disabled, but the
+            provider itself is not deleted. Set via PUT/PATCH .../admin.
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+        syncStatus:
+          $ref: "./common.yaml#/components/schemas/SyncStatus"
+          description: Per-cluster-member applied/outOf/errors detail -
+            cluster replication, unrelated to model connectivity. No
+            validationStatus field exists here or on any model entry - a
+            provider only ever exists once every one of its models has
+            already passed a connectivity check (see PUT/POST above), so
+            there is nothing left for a persisted status to report.
+
+    AiModelEntry:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          example: "claude-3-5-sonnet-20260219"
+          description: The model identifier as the Claude API knows it -
+            matched against that provider's own model list.
+            Unique among this provider's live models (DB-enforced).
+            Renaming is equivalent to removing the old id and adding a
+            new one - blocked while the old id is referenced elsewhere.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        addedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When this id first appeared live under this
+            provider - resets if the id was removed and later re-added.
+
+    ProviderQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /providers when the
+            change is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the provider this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same provider committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'waiting'
+            is kept in the enum for stages that yield mid-flight, but no
+            provider operation emits it today - the Claude model and skill
+            check completes within a single stage advance. 'error' means an
+            internal problem occurred while processing - not a rejection
+            of the request itself. 'aborted' means processing was
+            cancelled before finishing, without either succeeding or
+            being rejected.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: The reason processing failed, or progress detail
+            for a stage that yields mid-flight.
+        createdAt:
+          type: string
+          format: date-time
+    ProviderQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    ProviderQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderQueueForList"

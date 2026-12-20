@@ -1,0 +1,1349 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: Envoy node management API
+  description: >-
+    Manage Envoy nodes — proxy instances that connect to an Envoy server to
+    receive xDS configuration.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+  version: 1.0.0
+servers:
+  - url: /api/v1/envoy
+    
+paths:
+  /nodes:
+    get:
+      description: Get the list of nodes.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/workspace'
+        - $ref: './common.yaml#/components/parameters/offset'
+        - $ref: './common.yaml#/components/parameters/limit'
+        - $ref: './common.yaml#/components/parameters/orderBy'
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of nodes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new node. The create is queued rather than
+        applied synchronously - poll GET /nodes/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status; once done, fetch the
+        node itself for the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeUserProvidedPost'
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+
+  /nodes/{uuid}:
+    get:
+      description: Get the specified node.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      responses:
+        "200":
+          description: Successfully returned the specified node.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Node"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the node. Queued rather than applied
+        synchronously - poll GET /nodes/{uuid}/queue/{queueUuid} (queueUuid
+        is in the response body) for status.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeUserProvidedPut'
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the node via an RFC 7396 JSON Merge
+        Patch document - any subset of NodeUserProvidedPut's fields; a
+        field set to `null` resets it. Queued the same way as PUT above -
+        indistinguishable from a PUT once enqueued.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of NodeUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified node. Refused while an enabled
+        envoy config publishes to it. A disabled config that lists the node
+        in its `publishTarget` doesn't stop the delete, and the node is
+        removed from that list once it is deleted. Queued rather than applied
+        synchronously - poll GET /nodes/{uuid}/queue/{queueUuid} (queueUuid
+        is in the response body) for status.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete/admin_update
+        requests) for this node uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued node change. The row
+        persists after processing completes (done or failed) until the
+        cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/envoy-admin/*:
+    get:
+      description: Access node admin interface.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: '#/components/parameters/timeout'
+    post:
+      description: Make changes to Envoy via the admin interface.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: '#/components/parameters/timeout'
+  /nodes/{uuid}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/NodeAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings. Queued rather than
+        applied synchronously - poll GET /nodes/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/NodeAdmin'
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of NodeAdmin's
+        fields. Queued the same way as PUT above.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of NodeAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/snapshots:
+    get:
+      description: Get node snapshots
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: './common.yaml#/components/parameters/offset'
+        - $ref: './common.yaml#/components/parameters/limit'
+        - $ref: './common.yaml#/components/parameters/orderBy'
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeSnapshotList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/snapshots/queue:
+    get:
+      description: List the node's snapshot changes in progress and the
+        recent finished ones, newest first. Every Envoy config change that
+        publishes to (or removes from) the node queues one item here. The
+        node builds and validates one item at a time, the oldest first,
+        on its newest snapshot; a config change's items on all its nodes
+        are committed together once every one of them passed validation,
+        or discarded together. An item whose validation run waits for an
+        answer to a question holds the node, and the items queued behind
+        it, until the question is answered or the item is discarded.
+        Finished items are kept for seven days.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: './common.yaml#/components/parameters/offset'
+        - $ref: './common.yaml#/components/parameters/limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeSnapshotQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/snapshots/queue/{ticket}:
+    delete:
+      description: Discard a snapshot change in progress, to free the node
+        for the changes queued behind it. This discards the whole Envoy
+        config change on every node it targets, not only this node's item,
+        aborts its validation runs and fails the config change's queue
+        entry. Needs the node's admin permission. A committed or already
+        finished item cannot be discarded.
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - name: ticket
+          in: path
+          required: true
+          description: The snapshot queue item's ticket.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "409":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /nodes/{uuid}/snapshots/{versionId}:
+    get:
+      description: Get node snapshots
+      parameters:
+        - $ref: './common.yaml#/components/parameters/uuid'
+        - $ref: '#/components/parameters/versionId'
+        - name: includeConfigs
+          in: query
+          required: false
+          description: Also return `configs` - every Envoy config in the
+            snapshot as its author sent it, with secret values redacted and
+            the public facts of the certificates behind each cert reference.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeSnapshot"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response" 
+components:
+  parameters:
+    versionId:
+      name: versionId
+      in: path
+      required: true
+      description: Snapshot version to fetch.
+      example: 411
+      schema:
+        type: integer
+        format: int64
+    timeout:
+      name: timeout
+      in: query
+      description: >-
+        How long, in seconds, the proxy waits for the node's Envoy admin API to answer, from 1 to
+        30; 5 when left out. A value outside that range is refused with 400. The proxy uses this
+        parameter itself and doesn't send it to the node; every other query parameter is sent as
+        given.
+      example: 10
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 30
+        default: 5
+  schemas:
+    NodeList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeForList"
+    NodeForList:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for the node.
+          example: "018f4d2e-c4e5-7f66-ad7b-906e1d5f4b38"
+        nodeId:
+          type: string
+          description: The xDS `node.id` this Envoy proxy presents in its
+            bootstrap config when connecting to an Envoy server, distinct
+            from `uuid`. Unique within the node's workspace, not globally.
+          example: "envoy-node-1"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the node's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `synced` instead.
+          example: 411
+        workspace:
+          type: string
+          description: UUID of the workspace this node belongs to.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        resourceSharingType:
+          type: string
+          description: Controls which workspaces' Envoy configs may reference
+            (target) this node.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: "selfWorkspaceOnly"
+        name:
+          type: string
+          description: Name of the node.
+          example: "envoy-node-1"
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created.
+          example: "2026-01-14T07:30:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was last updated.
+          example: "2026-01-21T13:10:00Z"
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was deleted. Only set for
+            soft-deleted resources.
+          example: "2026-02-04T15:00:00Z"
+        synced:
+          type: boolean
+          description: Whether the node's current version has been applied
+            to all cluster members. Equivalent to
+            `clusterSyncStatus.syncedToAllMembers` on the single-resource view;
+            fetch the resource directly for details on any lagging members.
+          example: true
+        connectionStatus:
+          type: string
+          description: Whether the Envoy proxy is currently connected to its
+            Envoy server. Tracked independently of `snapshotApplyStatus` — a
+            connected node can still have a failed config apply.
+          enum: ['unknown','connected','disconnected','error']
+          example: "connected"
+        snapshotApplyStatus:
+          type: string
+          description: Whether the node's most recently pushed xDS snapshot
+            was applied successfully. Tracked independently of
+            `connectionStatus`.
+          enum: ['unknown', 'succeeded', 'failed']
+          example: "succeeded"
+    Node:
+      allOf:
+        - $ref: '#/components/schemas/NodeSystemGenerated'
+        - $ref: '#/components/schemas/NodeUserProvidedPost'
+    NodeUserProvidedPost:
+      allOf:
+        - $ref: '#/components/schemas/NodeUserProvidedPut'
+        - type: object
+          required:
+            - nodeId
+            - workspace
+          properties:
+            nodeId:
+              type: string
+              description: The xDS `node.id` this Envoy proxy will present in
+                its bootstrap config when connecting to an Envoy server.
+                Must be unique within the workspace. This is a separate
+                identifier from `uuid`.
+              example: "envoy-node-1"
+              minLength: 1
+              maxLength: 256
+              x-oapi-codegen-extra-tags:
+                validate: required,min=1,max=256
+                err: "must be specified and between 1-256 characters in length"
+            workspace:
+              type: string
+              description: Workspace the resource belongs to. This is required and
+                must be a valid Workspace uuid.
+              example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              x-oapi-codegen-extra-tags:
+                validate: required,uuid
+                err: "must be specified and be a valid uuid"
+    NodeUserProvidedPut:
+      type: object
+      properties:
+        name:
+          type: string
+          description: |
+            Name of this resource. Names need not be unique: a node is
+            identified by its `uuid`, and the proxy by its `nodeId`.
+          example: "envoy-node-1"
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: "invalid, length must be between 1-128"
+        description:
+          type: string
+          description: Description of this resource.
+          example: "Front-line proxy for sales-main-web"
+          minLength: 1
+          maxLength: 256
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "invalid, length must be between 1-256"
+    NodeSystemGenerated:
+      type: object
+      required:
+      properties:
+        servedSnapshotVersion:
+          type: integer
+          format: int64
+          description: The snapshot version the node is served now - its
+            pinned version, or in `latest` mode its newest snapshot
+            version (every version passed validation before it was
+            committed). Absent when there is none, and while the node is
+            disabled or being deleted, since such a node is served nothing.
+          example: 411
+        uuid:
+          type: string
+          description: Unique identifier for the node.
+          example: "018f4d2e-c4e5-7f66-ad7b-906e1d5f4b38"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the node's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `clusterSyncStatus` instead.
+          example: 411
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+          description: Reason the current version was created.
+        createdAt:
+          type: string
+          description: Created time.
+          format: date-time
+          example: "2026-01-14T07:30:00Z"
+        updatedAt:
+          type: string
+          description: First version creation time.
+          format: date-time
+          example: "2026-01-21T13:10:00Z"
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+          example: "2026-02-04T15:00:00Z"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system
+          example: false
+        sharingType:
+          type: string
+          description: Controls which workspaces' Envoy configs may reference
+            (target) this node.
+          enum: ['none', 'selfWorkspaceOnly', 'allWorkspaces', 'selectedWorkspaces']
+          example: "selfWorkspaceOnly"
+        clusterSyncStatus:
+          $ref: './common.yaml#/components/schemas/ClusterSyncStatus'
+          description: Cluster-wide sync status for the node's current
+            version, including whether it has been applied to all cluster
+            members and details for any members that are lagging behind.
+        accessKeysUsed:
+          type: array
+          description: Access key(s) the node presented in its metadata on
+            its most recent connection attempt.
+          example: ["prod-node-key-1"]
+          items:
+            type: string
+        connectionStatus:
+          $ref: '#/components/schemas/NodeConnectionStatus'
+          description: Whether the Envoy proxy is currently connected to its
+            Envoy server, and details of its most recent connection attempt.
+            Tracked independently of `snapshotApplyStatus` — a connected node
+            can still have a failed config apply.
+        snapshotApplyStatus:
+
+          description: Whether the node's most recently pushed xDS snapshot
+            was applied successfully. Tracked independently of
+            `connectionStatus`.
+          $ref: '#/components/schemas/NodeSnapshotStatus'
+        statsSinkWarnings:
+          type: array
+          description: >-
+            Problems with the node's OpenTelemetry stats sink that stop its
+            metrics being attributed to configs and workspaces by the
+            `evtura_attributes_v1` processor, one entry per kind of problem,
+            seen by any cluster member in the last 15 minutes. Returned by
+            GET /envoy/nodes/{uuid} only, not by the list, and absent when
+            there is nothing to report. A warning disappears on its own
+            within 15 minutes of the sink being fixed. Metrics that carry no
+            node version gauge at all can't be tied to a node, so they are
+            not reported here.
+          items:
+            $ref: '#/components/schemas/NodeStatsSinkWarning'
+
+    NodeStatsSinkWarning:
+      type: object
+      required: [code, message, lastSeenAt]
+      properties:
+        code:
+          type: string
+          description: >-
+            The kind of problem. `tags_not_emitted`: the metrics carry no
+            Envoy tags (`emit_tags_as_attributes` is off).
+            `names_not_tag_extracted`: metric names still contain tag
+            values (`use_tag_extracted_name` is off). `sink_prefix_set`:
+            the metric names have a prefix (the sink sets `prefix`).
+          enum: ['tags_not_emitted', 'names_not_tag_extracted', 'sink_prefix_set']
+          example: "tags_not_emitted"
+        message:
+          type: string
+          description: What is wrong and how to fix the stats sink.
+          example: "This node's metrics carry no Envoy tags, so they cannot be attributed to configs or workspaces. Set emit_tags_as_attributes: true on the node's OpenTelemetry stats sink."
+        lastSeenAt:
+          type: string
+          format: date-time
+          description: When a cluster member last saw the problem in the
+            node's metrics, the newest across members.
+          example: "2026-11-20T10:04:00Z"
+
+    NodeConnectionStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Connection state of the Envoy proxy.
+          enum: ['neverConnected', 'connected','disconnected','error']
+          example: "connected"
+        errMessage:
+          type: string
+          description: Detailed description of the error, if `status` is `error`.
+          example: "node rejected, access key check failed"
+        connectedAt:
+          type: string
+          format: date-time
+          description: Timestamp of the node's most recent successful connection.
+          example: "2026-01-21T13:10:00Z"
+        disconnectedAt:
+          type: string
+          format: date-time
+          description: Timestamp the node most recently disconnected.
+          example: "2026-01-20T18:42:00Z"
+        peerAddress:
+          type: string
+          description: Source IP address (IPv4 or IPv6) of the node's
+            connection, as seen by the Envoy server. Not an address evtura
+            connects out to.
+          example: 127.0.0.1
+          x-oapi-codegen-extra-tags:
+            validate: required,ip
+            err: "is invalid"
+        peerPort:
+          type: integer
+          description: Source port of the node's connection, as seen by the
+            Envoy server.
+          example: 24412
+          minimum: 1024
+          maximum: 65535
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1024,max=65535
+            err: "must be between 1024-65535"
+    NodeSnapshotStatus:
+      type: object
+      properties:
+        atSnapshotVersion:
+          type: integer
+          format: int64
+          description: Version of the snapshot this status refers to.
+          example: 411
+        status:
+          type: string
+          description: Whether this snapshot was applied successfully. `unused`
+            means no snapshot has been applied to this node yet;
+            `partially_succeeded` means some, but not all, referenced Envoy
+            configs applied without error.
+          enum: ['unused','partially_succeeded','succeeded','failed']
+          x-enum-varnames: [NodeSnapshotStatusStatusUnused, NodeSnapshotStatusStatusPartiallySucceeded, NodeSnapshotStatusStatusSucceeded, NodeSnapshotStatusStatusFailed]
+          example: "succeeded"
+        message:
+          type: string
+          description: Detailed description of the apply result.
+          example: "applied successfully"
+        errMessage:
+          type: string
+          description: Detailed description of the apply result.
+          example: "applied successfully"
+    NodeSnapshotList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeSnapshotForList"
+    NodeSnapshotForList:
+      type: object
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of this snapshot version. Higher values
+            indicate newer versions, but values are not sequential.
+          example: 411
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this snapshot was created.
+          example: "2026-01-21T13:10:00Z"
+        deprecated:
+          type: boolean
+          description: Whether a newer snapshot version has been committed
+            for this node. Every snapshot version passed validation before
+            it was committed; in `latest` mode a node is served its newest
+            one.
+          example: false
+        createdByConfigUuid:
+          type: string
+          description: UUID of the Envoy config whose change triggered this
+            snapshot.
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        synced:
+          type: boolean
+          description: Whether this snapshot has been applied to all cluster
+            members.
+          example: true
+        applyStatus:
+          type: string
+          description: Whether this snapshot version was applied to the node
+            successfully.
+          enum: ["unused", "partially_succeeded", "succeeded", "failed"]
+          example: "succeeded"
+    NodeSnapshotQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeSnapshotQueueItem"
+    NodeSnapshotQueueItem:
+      type: object
+      properties:
+        ticket:
+          type: integer
+          format: int64
+          description: The item's place in the queue. Items are built and
+            committed in ticket order on every node.
+          example: 902
+        configUuid:
+          type: string
+          description: UUID of the Envoy config whose change queued this
+            item.
+        configVersionId:
+          type: integer
+          format: int64
+          description: The version that change created.
+        ops:
+          type: array
+          description: What the item changes on the node, applied in this
+            order and validated and committed together. A change to one
+            config has one operation. A config with attached configs moves
+            with them - added to or removed from a node with all of them in
+            one item - and an attached config that is left out on a node, or
+            comes back, moves with the change that caused it.
+          items:
+            $ref: "#/components/schemas/NodeSnapshotQueueItemOp"
+        status:
+          type: string
+          description: '`queued` waits for its turn on the node;
+            `validating` is built and being validated; `passed` waits for
+            the config change''s other nodes; `committed` is now a snapshot
+            version. `failed`, `error` and `aborted` end validation, and
+            `discarded` items were dropped with their config change.'
+          enum: ["queued", "validating", "passed", "failed", "error", "aborted", "committed", "discarded"]
+        statusMessage:
+          type: string
+          description: Why validation ended as it did, or why the item was
+            discarded.
+        queueUuid:
+          type: string
+          description: The Envoy config change's queue entry; its validation
+            runs are listed under the workflow runs for this node.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NodeSnapshotQueueItemOp:
+      type: object
+      properties:
+        configUuid:
+          type: string
+          description: UUID of the Envoy config.
+        configVersionId:
+          type: integer
+          format: int64
+          description: The config version applied.
+        op:
+          type: string
+          description: Whether the operation puts the config version into
+            the node's snapshot (`set`) or takes the config out (`remove`).
+          enum: ["set", "remove"]
+          x-enum-varnames: [NodeSnapshotQueueItemOpSet, NodeSnapshotQueueItemOpRemove]
+    NodeSnapshot:
+      type: object
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of this snapshot version. Higher values
+            indicate newer versions, but values are not sequential.
+          example: 411
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this snapshot was created.
+          example: "2026-01-21T13:10:00Z"
+        deprecated:
+          type: boolean
+          description: Whether a newer snapshot version has been committed
+            for this node. Every snapshot version passed validation before
+            it was committed; in `latest` mode a node is served its newest
+            one.
+          example: false
+        createdByConfig:
+          $ref: "#/components/schemas/NodeSnapshotCreatedByConfig"
+          description: The Envoy config change that triggered this snapshot.
+        clusterSyncStatus:
+          $ref: './common.yaml#/components/schemas/ClusterSyncStatus'
+          description: Cluster-wide sync status for this snapshot, including
+            whether it has been applied to all cluster members and details
+            for any members that are lagging behind.
+        applyStatus:
+          $ref: "#/components/schemas/NodeApplyStatus"
+          description: Whether this snapshot version was applied to the node
+            successfully.
+        configStatus:
+          type: array
+          description: Per-referenced-Envoy-config breakdown of how many of
+            its declared xDS resources ended up active, unused, or erroring
+            when this snapshot was applied to the node.
+          items:
+            $ref: "#/components/schemas/NodeSnapshotConfig"
+        configs:
+          type: array
+          description: Only with `includeConfigs=true` - the snapshot's
+            contents, one entry per Envoy config, ordered by config UUID.
+          items:
+            $ref: "#/components/schemas/NodeSnapshotContentConfig"
+    NodeSnapshotContentConfig:
+      type: object
+      description: One Envoy config in a snapshot version. A config deleted
+        since the version was built keeps only `uuid` and `versionId`.
+      properties:
+        uuid:
+          type: string
+          description: UUID of the Envoy config.
+        versionId:
+          type: integer
+          format: int64
+          description: The config version in this snapshot.
+        workspace:
+          type: string
+          description: The config's workspace - it can differ from the
+            node's when another workspace publishes to a shared node.
+        config:
+          $ref: "#/components/schemas/NodeSnapshotContentConfigBody"
+        kind:
+          type: string
+          enum: ["direct", "attached"]
+          x-enum-varnames: [NodeSnapshotContentConfigKindDirect, NodeSnapshotContentConfigKindAttached]
+          description: The config's kind. An attached config is published
+            through its `parent` and merged into it on the node.
+        parent:
+          type: string
+          description: An attached config's parent config.
+        attachment:
+          $ref: "#/components/schemas/NodeSnapshotAttachment"
+        warnings:
+          type: array
+          description: For a direct config with attached configs on this
+            node, warnings about its own resources caused by them - its routes
+            running in a different order than written because route sets are
+            attached.
+          items:
+            $ref: "#/components/schemas/NodeSnapshotMergeWarning"
+        merged:
+          type: object
+          additionalProperties: true
+          description: For a direct config with attached configs on this
+            node, `routeConfigurations`, by name - each of its route
+            configurations that attaching changed, whole and as Envoy receives
+            it, names as written, with the same field names as `config`
+            resources. Every virtual host and route carries `owner`, the uuid
+            of the config it came from, and routes are in the order Envoy
+            matches them. A route configuration with `vhds` lists the virtual
+            hosts Envoy is served on demand for it in `onDemandVirtualHosts`.
+            Resources nothing was merged into appear only in each config's
+            `config`.
+    NodeSnapshotAttachment:
+      type: object
+      description: An attached config's state on this node.
+      properties:
+        status:
+          type: string
+          enum: ["accepted", "conflicting"]
+          x-enum-varnames: [NodeSnapshotAttachmentStatusAccepted, NodeSnapshotAttachmentStatusConflicting]
+          description: '`accepted`: merged into its parent on this node.
+            `conflicting`: left out on this node, as a whole (see `reason`); it
+            then has no `config` or `versionId` here.'
+        reason:
+          type: string
+          description: Why it is left out - a name another config already
+            uses on this node, or a resource it references that isn't on it.
+        warnings:
+          type: array
+          description: Its routes that an earlier route of another config
+            with the same match hides completely.
+          items:
+            $ref: "#/components/schemas/NodeSnapshotMergeWarning"
+    NodeSnapshotMergeWarning:
+      type: object
+      properties:
+        resource:
+          type: string
+          description: The virtual host the warning is about.
+        warning:
+          type: string
+    NodeSnapshotContentConfigBody:
+      type: object
+      description: The config version as its author sent it (for an update,
+        the resulting config) - its name, description and resources. Cert
+        references are shown as sent, not resolved into TLS secrets, and
+        stat prefixes are shown as sent, whatever the node's
+        `preserveConfigStatPrefixes`.
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeSnapshotContentResource"
+    NodeSnapshotContentResource:
+      type: object
+      properties:
+        type:
+          type: string
+          description: The resource type, e.g.
+            envoy.config.listener.v3.Listener or evtura.v1.Secret.Cert.
+        data:
+          type: object
+          additionalProperties: true
+          description: The resource as sent (protojson), with every field
+            Envoy marks sensitive - private keys, passwords, secrets, in
+            inline TLS contexts too - shown as "[redacted]". An inline
+            certificate chain or trusted CA shows only its certificates,
+            and is "[redacted]" whole when it holds anything else. Data
+            that cannot be read as its resource type is withheld and
+            shown as `{}`. A cert reference shows its `uuid`, `name` and
+            `usage`.
+        certInfo:
+          $ref: "#/components/schemas/NodeSnapshotCertInfo"
+    NodeSnapshotCertInfo:
+      type: object
+      description: Only on an evtura.v1.Secret.Cert reference - the public
+        facts of the certificates the node was sent for it, in PEM order -
+        the certificate chain for `tlsCertificate`, the CA certificates for
+        `validationContext`. Never key material. Absent when the node was
+        sent no TLS secret for the reference.
+      properties:
+        certificates:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeSnapshotCertFact"
+    NodeSnapshotCertFact:
+      type: object
+      description: One certificate's public facts, or only `error` when it
+        cannot be parsed.
+      properties:
+        subject:
+          type: string
+          example: "CN=edge.example.com"
+        issuer:
+          type: string
+          example: "CN=Example CA"
+        serialNumber:
+          type: string
+          description: The serial number in hexadecimal.
+          example: "1a2b3c"
+        notBefore:
+          type: string
+          format: date-time
+        notAfter:
+          type: string
+          format: date-time
+        dnsNames:
+          type: array
+          items:
+            type: string
+        ipAddresses:
+          type: array
+          items:
+            type: string
+        uris:
+          type: array
+          items:
+            type: string
+        emailAddresses:
+          type: array
+          items:
+            type: string
+        isCA:
+          type: boolean
+        error:
+          type: string
+          example: "unparseable certificate"
+    NodeSnapshotCreatedByConfig:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: UUID of the Envoy config that triggered this snapshot.
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        versionId:
+          type: integer
+          format: int64
+          description: Version of the Envoy config that triggered this
+            snapshot.
+          example: 217
+        op:
+          type: string
+          description: Lifecycle operation performed on the Envoy config that
+            triggered this snapshot.
+          enum: ["created", "updated", "deleted"]
+          example: "updated"
+    NodeSnapshotConfig:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: UUID of the referenced Envoy config.
+          example: "018f4d2e-d5f6-7077-be8c-a17f2e605c49"
+        versionId:
+          type: integer
+          format: int64
+          description: Version of the referenced Envoy config used in this
+            snapshot.
+          example: 217
+        activeCount:
+          type: integer
+          format: int64
+          description: Number of this config's declared xDS resources that
+            are currently active on the node.
+          example: 12
+        unusedCount:
+          type: integer
+          format: int64
+          description: Number of this config's declared xDS resources that
+            were included in the snapshot but aren't the currently active
+            version.
+          example: 0
+        errorCount:
+          type: integer
+          format: int64
+          description: Number of this config's declared xDS resources that
+            the Envoy proxy rejected.
+          example: 0
+    NodeApplyStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Whether this snapshot was applied to the node
+            successfully. `unused` means no snapshot has been applied yet;
+            `partially_succeeded` means some, but not all, referenced Envoy
+            configs applied without error.
+          enum: ["unused", "partially_succeeded", "succeeded", "failed"]
+          example: "succeeded"
+        message:
+          type: string
+          description: Detailed description of the apply result.
+          example: "applied successfully"
+        errMessage:
+          type: string
+          description: Detailed description of the apply result.
+          example: "applied successfully"
+    NodeQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /nodes when the change
+            is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the node this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          description: admin_update covers both PUT and PATCH
+            /nodes/{uuid}/admin - the two aren't distinguished once queued.
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same node committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'error'
+            means an internal problem occurred while processing - not a
+            rejection of the request itself. 'aborted' means processing
+            was cancelled before finishing, without either succeeding or
+            being rejected. 'waiting' means the change is held by a
+            validation workflow (the workflow gate); statusMessage shows
+            its progress.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: Details on why processing failed, if status is
+            failed; while status is waiting, the validation workflow's
+            progress.
+        createdAt:
+          type: string
+          format: date-time
+    NodeQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    NodeQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeQueueForList"

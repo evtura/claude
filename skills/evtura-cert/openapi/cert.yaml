@@ -1,0 +1,682 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: Certificate API
+  description: >-
+    API specification for managing TLS certificates.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field is refused with 400: for example a field only a create sets, such
+    as `workspace`, or a read-only field copied from a GET response.
+  version: 1.0.0
+servers:
+  - url: /api/v1/secrets
+
+paths:
+  /certs:
+    get:
+      description: Return the list of certificates.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/workspace"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of certificates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new certificate. The create is queued rather
+        than applied synchronously - poll GET /certs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status; once done, fetch
+        the certificate itself for the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CertUserProvidedPost"
+      responses:
+        "202":
+          description: The create has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /certs/{uuid}:
+    get:
+      description: Get the specified certificate.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Successfully returned the specified certificate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cert"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the specified certificate. Queued rather than
+        applied synchronously - poll GET /certs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status. A change of the
+        certificate, key or CA chain rebuilds the envoy and otel configs
+        that use the certificate, so they pick up the new material. It
+        also reaches, without a new version of them, running envoy servers
+        that use the certificate (their listeners restart with the new
+        material, and connected proxies reconnect) and the admin proxy of
+        every envoy node that uses it (once a cluster member has applied
+        the change, the requests it proxies use the new certificate and
+        CA chain). An update that leaves the certificate, key and CA chain
+        unchanged, such as a rename, reaches none of them. The update
+        fails when an enabled otel config, envoy config, envoy server or
+        envoy node (its admin proxy) uses a part (the
+        certificate and key, or the CA chain) that the new version does
+        not have; the message names each of them and what it uses the
+        certificate as. Disabled ones, insecure envoy servers and nodes
+        whose admin proxy is off or insecure don't count.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertUserProvidedPut'
+      responses:
+        "202":
+          description: The update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the certificate via an RFC 7396 JSON
+        Merge Patch document - any subset of CertUserProvidedPut's fields;
+        a field set to `null` resets it. Queued the same way as PUT above -
+        indistinguishable from a PUT once enqueued, so a change of the
+        certificate, key or CA chain reaches the same configs, envoy
+        servers and node admin proxies, and it fails the same way when the
+        new version drops a part an enabled dependent uses.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of CertUserProvidedPut's fields.
+      responses:
+        "202":
+          description: The patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified certificate. Queued rather than
+        applied synchronously - poll GET /certs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "202":
+          description: The delete has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /certs/{uuid}/queue:
+    get:
+      description: List queue entries (create/update/delete/admin_update
+        requests) for this cert uuid.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of queue entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertQueueList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /certs/{uuid}/queue/{queueUuid}:
+    get:
+      description: Get the status of a single queued certificate change.
+        The row persists after processing completes (done or failed) until
+        the cleanup sweep removes it - fetch the resource itself for the
+        authoritative current state once status is 'done'.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+        - name: queueUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The queue entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertQueueEntry"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /certs/{uuid}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      responses:
+        "200":
+          description: Successfully returned the resource admin settings
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/CertAdminResponse"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings. Queued rather than
+        applied synchronously - poll GET /certs/{uuid}/queue/{queueUuid}
+        (queueUuid is in the response body) for status.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/CertAdmin'
+      responses:
+        "202":
+          description: The admin settings update has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of `disabled`/
+        `locked`/`sharing`. Queued the same way as PUT above.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/uuid"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of CertAdmin's fields.
+      responses:
+        "202":
+          description: The admin settings patch has been added to the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+components:
+  schemas:
+    CertList:
+      type: object
+      description: A page of certificates, optionally scoped to a single workspace.
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+          description: Number of items skipped before this page.
+          example: 0
+        limit:
+          type: integer
+          description: Maximum number of items returned in this page.
+          example: 20
+        total:
+          type: integer
+          description: Total number of certificates matching the query, across all pages.
+          example: 1
+        items:
+          type: array
+          description: The certificates in this page, in summary (list) form.
+          items:
+            $ref: "#/components/schemas/CertForList"
+    CertForList:
+      type: object
+      description: >-
+        Summary view of a certificate as returned by the list endpoint. Does
+        not include the certificate/key/CA chain data itself - fetch the
+        individual certificate for that.
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier of the certificate.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented on every update.
+          example: 1
+        workspace:
+          type: string
+          description: UUID of the workspace this certificate belongs to. Immutable after creation.
+          example: 018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6
+        locked:
+          type: boolean
+          description: Whether this certificate is locked. While it's locked, a PUT,
+            PATCH or DELETE of the certificate is refused with 423. Its admin
+            settings can still be changed (PUT/PATCH .../admin), so a locked
+            certificate can still be disabled, and unlocked.
+          example: false
+        disabled:
+          type: boolean
+          description: Whether this certificate is disabled.
+          example: false
+        name:
+          type: string
+          description: Human-readable name of the certificate.
+          example: server-tls-cert
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this certificate was created.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this certificate was last updated.
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this certificate was soft-deleted, if applicable.
+        synced:
+          type: boolean
+          description: Whether the current version of this certificate is synced to every cluster member.
+          example: true
+    Cert:
+      allOf:
+        - $ref: "#/components/schemas/CertSystemGenerated"
+        - $ref: "#/components/schemas/CertUserProvidedPost"
+    CertUserProvidedPost:
+      allOf:
+        - $ref: '#/components/schemas/CertUserProvidedPut'
+        - type: object
+          required:
+            - workspace
+          properties:
+            workspace:
+              type: string
+              description: >-
+                UUID of the workspace this certificate belongs to. Required on
+                creation and immutable afterwards - it cannot be changed by a
+                subsequent update.
+              pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              example: 018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6
+              x-oapi-codegen-extra-tags:
+                validate: required,uuid
+                err: "must be specified and be a valid uuid"
+    CertUserProvidedPut:
+      type: object
+      description: >-
+        Fields shared by certificate creation and update. Either `cert` and
+        `key` (together) or `caCertChain` must be specified - a certificate
+        may hold a server key pair, a CA chain, or both, but not neither.
+        Certificates are accepted whatever their validity dates, expired or
+        not yet valid, with or without a CA chain, so a renewal can be
+        uploaded ahead of time; `certMeta` shows the certificate's dates.
+      properties:
+        name:
+          type: string
+          description: Human-readable name of the certificate.
+          minLength: 1
+          maxLength: 128
+          example: server-tls-cert
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: "length must be between 1-128"
+        description:
+          type: string
+          description: Free-text description of the certificate.
+          minLength: 1
+          maxLength: 256
+          example: TLS server key pair for the public-facing Envoy listener.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+            err: "length must be between 1-256"
+        cert:
+          type: string
+          description: >-
+            One or more PEM-encoded CERTIFICATE blocks and nothing else
+            (whitespace between them is allowed), the first being the
+            certificate `key` belongs to; any further ones are its
+            intermediates. A private key or any other PEM block or text is
+            refused. Must be specified together with `key`. On read, this is
+            returned in full (not redacted), and left out when the
+            certificate holds only a CA chain.
+          minLength: 1
+          maxLength: 6000
+          example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=6000
+            err: "must be specified if key is specified and length must be between 1-6000"
+        key:
+          type: string
+          description: >-
+            PEM-encoded private key. Must be specified together with `cert`.
+            On read, this is redacted to the literal string `*****` - the
+            server never returns a previously stored key - and left out,
+            like `cert`, when the certificate holds only a CA chain.
+          minLength: 1
+          maxLength: 6000
+          example: "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=6000
+            err: "must be specified if cert is specified and length must be between 1-6000"
+        caCertChain:
+          type: string
+          description: >-
+            PEM-encoded CA certificate chain (one or more concatenated
+            certificates). It holds CA certificates only: a certificate whose
+            basic constraints say it isn't a CA is refused. When `cert` is
+            given too, the chain must have signed it. On read, this is
+            returned in full (not redacted).
+          minLength: 1
+          maxLength: 25000
+          example: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=25000
+            err: "length must be between 1-25000"
+    CertSystemGenerated:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier of the certificate.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        versionId:
+          type: integer
+          format: int64
+          description: Monotonically increasing version number, incremented on every update.
+          example: 1
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created
+        updatedAt:
+          type: string
+          description: Updated time
+          format: date-time
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+        adminSettings:
+          $ref: './common.yaml#/components/schemas/CertAdminResponse'
+        syncStatus:
+          $ref: './common.yaml#/components/schemas/SyncStatus'
+        referencedByEnvoyServers:
+          type: array
+          description: >-
+            UUIDs of envoy servers referencing this certificate. Not currently
+            populated by the server - always returned empty regardless of
+            actual references.
+          items:
+            type: string
+        referencedByOtelConfigs:
+          type: array
+          description: >-
+            UUIDs of otel configs referencing this certificate. Not currently
+            populated by the server - always returned empty regardless of
+            actual references.
+          items:
+            type: string
+        referencedByEnvoyConfigs:
+          type: array
+          description: UUIDs of envoy configs referencing this certificate.
+          items:
+            type: string
+          example: ["018f4d2e-d5f6-7077-be8c-a17f2e605c49"]
+        certMeta:
+          $ref: '#/components/schemas/CertMeta'
+    CertMeta:
+      type: object
+      description: >-
+        Metadata extracted by parsing the submitted `cert` PEM at write time.
+        Only present once a `cert` has been stored on this resource.
+      required:
+        - serialNumber
+        - validityNotBefore
+        - validityNotAfter
+      properties:
+        serialNumber:
+          type: string
+          description: Hex-encoded serial number of the certificate, as extracted from the PEM.
+          example: "1a2b3c4d5e6f"
+        validityNotBefore:
+          type: string
+          format: date-time
+          description: Start of the certificate's validity period, as extracted from the PEM.
+        validityNotAfter:
+          type: string
+          format: date-time
+          description: End of the certificate's validity period, as extracted from the PEM.
+    CertQueueEntry:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          description: Identifier for this queue entry - returned as
+            `queueUuid` by POST/PUT/PATCH/DELETE on /certs when the change
+            is queued.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          description: UUID of the certificate this entry is for.
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          description: admin_update covers both PUT and PATCH
+            /certs/{uuid}/admin - the two aren't distinguished once queued.
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          description: Processing status of this queue entry. Unlike some
+            prior-art queue designs, a successfully-processed entry is not
+            deleted - it's marked 'done' and kept until the cleanup sweep
+            removes it, so a client polling right after success sees 'done'
+            rather than a 404. 'superseded' means a later change for this
+            same certificate committed a newer version before this one was
+            claimed, so this one was abandoned and never applied. 'error'
+            means an internal problem occurred while processing - not a
+            rejection of the request itself. 'aborted' means processing
+            was cancelled before finishing, without either succeeding or
+            being rejected. 'waiting' means the change is committed and
+            resumes by itself. It waits for the cluster to confirm it, or
+            to queue the updates of the configs that use the certificate;
+            statusMessage says what it waits for.
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        statusMessage:
+          type: string
+          description: Details on why processing failed, if status is
+            failed.
+        createdAt:
+          type: string
+          format: date-time
+    CertQueueForList:
+      type: object
+      properties:
+        queueUuid:
+          type: string
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+        resourceUuid:
+          type: string
+          example: 018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05
+        operation:
+          type: string
+          enum: ["create", "update", "delete", "admin_update"]
+        status:
+          type: string
+          enum: ["pending", "processing", "waiting", "done", "failed", "error", "aborted", "superseded"]
+        createdAt:
+          type: string
+          format: date-time
+    CertQueueList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CertQueueForList"

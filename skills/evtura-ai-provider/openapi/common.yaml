@@ -1,0 +1,686 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+components:
+  schemas:
+    ResourceSharingSettings:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum: ["none", "selfWorkspaceOnly", "selectedWorkspaces", "allWorkspaces"]
+          default: "selfWorkspaceOnly"
+          description: |
+            none - This resource cannot be referenced, not even by resources in its own workspace.
+            selfWorkspaceOnly - Only the workspace the resource belongs to
+            selectedWorkspaces - Only the workspaces listed in `selected`. The resource's own
+            workspace is not included unless it is listed, so list it to keep using the resource there.
+            allWorkspaces - All workspaces
+          example: "selectedWorkspaces"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=none selfWorkspaceOnly selectedWorkspaces allWorkspaces
+            err: "must be one of none, selfWorkspaceOnly, selectedWorkspaces, or allWorkspaces"
+        selected:
+          type: array
+          description: |
+            The workspaces allowed to use the resource when `type` is `selectedWorkspaces`. Only that
+            type keeps a list: with any other type the list is dropped, and isn't shown. To go back to
+            `selectedWorkspaces`, name the workspaces again.
+          example: ["018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"]
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive,uuid
+            err: "must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    VersionTrigger:
+      type: object
+      description: Reason for creating the version
+      properties:
+        type:
+          type: string
+          enum: ["unknown","api", "workspace","internal", "node"]
+          example: "api"
+        detail:
+          type: string
+          example: "Updated via REST API"
+    ResourceAdminSettingsBase:
+      type: object
+      properties:
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system.
+            An admin PUT that omits it sets it to false; an admin PATCH that omits it leaves it unchanged.
+          default: false
+          example: false
+        disabled:
+          type: boolean
+          description: Disables the resource. Resource is saved, but not applied to the system.
+            A disabled resource that references others (certs, nodes, other configs) holds none of
+            them, so they may be disabled, narrowed or deleted. Enabling it checks each reference
+            again, as for a new one, and is refused with 400, naming the reference, if a new
+            resource couldn't reference it either.
+            An admin PUT that omits it sets it to false; an admin PATCH that omits it leaves it unchanged.
+          default: false
+          example: false
+    ResourceAdminSettings:
+      allOf:
+        - $ref: '#/components/schemas/ResourceAdminSettingsBase'
+        - type: object
+          properties:
+            sharing:
+              $ref: '#/components/schemas/ResourceSharingSettings'
+    ReferenceBy:
+      type: object
+      properties:
+        uuid:
+          type: string
+        resourceType:
+          type: string
+          enum: ["otel/config","envoy/config", "envoy/node"]
+    CertAdmin:
+      allOf:
+        - $ref: '#/components/schemas/ResourceAdminSettings'
+    NodeAdmin:
+      allOf:
+        - $ref: '#/components/schemas/ResourceAdminSettings'
+        - type: object
+          properties:
+            envoyAdminApiProxy:
+              $ref: '#/components/schemas/EnvoyAdminAPIProxy'
+              x-oapi-codegen-extra-tags:
+                validate: omitnil
+            snapshot:
+              $ref: '#/components/schemas/SnapshotSelection'
+            preserveConfigStatPrefixes:
+              type: boolean
+              description: |
+                Serve the node its configs with their stat prefixes, virtual
+                host names and cluster stat names as written, instead of the
+                unique names evtura gives them. Envoy then reports one
+                counter for every config on the node that uses the same
+                name, and evtura attributes such a counter to all those
+                configs, with their combined value; a resource of the node's
+                bootstrap with the same name is counted with them. Keep
+                prefixes and virtual host names unique on the node to keep
+                the configs' counters apart.
+
+                Allowed only while the node is shared with no other
+                workspace (sharing `none` or `selfWorkspaceOnly`) and every
+                config in the snapshot it is served, the latest or the
+                pinned one, is in the node's workspace. A change that turns
+                it on, widens the node's sharing while it is on, or pins a
+                snapshot holding another workspace's config is refused. If a
+                change already queued still commits another workspace's
+                config, the node is served the unique names until it no
+                longer has one.
+              deafult: false
+              example: false
+              x-oapi-codegen-extra-tags:
+                validate: omitnil
+                err: must be a boolean
+            disabledReason:
+              type: string
+              readOnly: true
+              description: Why the node is disabled when the system, not
+                an admin, disabled it. When an Envoy proxy connects with an
+                unknown node ID, its node is registered at once, disabled,
+                with the reason "Awaiting validation" while the validation
+                workflows for new nodes run. If they pass, the node is
+                enabled and the reason cleared; if not, it stays disabled
+                with the failure as the reason. Either way the proxy stays
+                connected, and receives no configuration while the node is
+                disabled. An admin update made before the validation
+                finishes decides the node instead, and clears the reason.
+                Cleared when the node is enabled. Ignored on update.
+              example: "rejected by workflow node-policy: unknown team label"
+    OtelNodeScope:
+      type: string
+      enum: ["node_health", "node_inventory", "bootstrap", "unattributed"]
+      description: |
+        A kind of node-level data point an `evtura_workspace_v1` connector can deliver to a
+        workspace, by the point's `evtura.scope`:
+        node_health - how the proxy is running: `server.*` (apart from the inventory names
+        below), `control_plane.*`, `overload.*`, `envoy.overload_actions.*`, `main_thread.*`,
+        `workers.*`, `dns.*`, `tls_inspector.*`, `http1.*`, `http2.*`, `http3.*`,
+        `filesystem.*` and `tcmalloc.*`
+        node_inventory - what the proxy is and was configured with: `cluster_manager.*`,
+        `thread_local_cluster_manager.*`, `listener_manager.*`, `runtime.*`, `server.version`,
+        `server.hot_restart_epoch`, `server.hot_restart_generation`,
+        `server.compilation_settings.*`, `server.days_until_first_cert_expiring`,
+        `server.seconds_until_first_ocsp_response_expiring`, `server.dynamic_unknown_fields`,
+        `server.static_unknown_fields` and `server.wip_protos`
+        bootstrap - the listeners, routes and clusters of the proxy's own bootstrap, such as
+        its admin listener and its xDS cluster
+        unattributed - anything else from the proxy that no single workspace's configs own
+    OtelConfigAdmin:
+      allOf:
+        - $ref: '#/components/schemas/ResourceAdminSettings'
+        - type: object
+          properties:
+            nodeScopes:
+              type: object
+              description: |
+                For an `evtura_workspace_v1` connector only: the node-level data each
+                workspace's pipelines receiving from it get, by workspace UUID. It covers
+                only the proxies of the connector's own workspace; every receiving
+                pipeline always gets its own workspace's data points. Each workspace named
+                must be one the sharing settings admit. An entry with an empty list gives
+                that workspace no node-level data, whatever `defaultNodeScopes` says. A
+                merge patch can grant or remove one workspace's entry
+                (`{"nodeScopes": {"<uuid>": null}}` removes it). A PUT replaces the whole
+                map: leaving it out clears it.
+              additionalProperties:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OtelNodeScope'
+              example: {"018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6": ["node_health"]}
+            defaultNodeScopes:
+              type: array
+              description: |
+                For an `evtura_workspace_v1` connector only: the node-level data of an
+                admitted workspace that has no entry in `nodeScopes`. Empty by default.
+              items:
+                $ref: '#/components/schemas/OtelNodeScope'
+              example: []
+    SnapshotSelection:
+      type: object
+      description: Which snapshot version is served.
+        `latest` (the default) serves the newest committed version;
+        `specified` pins `version`. Every snapshot version passed
+        validation before it was committed, so any version can be pinned.
+      properties:
+        mode:
+          type: string
+          enum: [latest, specified]
+          default: latest
+          example: latest
+        version:
+          type: integer
+          format: int64
+          example: 411
+          description: The pinned version. Required when mode is
+            specified; not allowed otherwise. For an Envoy node, any of the
+            node's own snapshot versions.
+    EnvoyAdminAPIProxy:
+      type: object
+      required:
+        - tls
+        - enabled
+      properties:
+        enabled:
+          description: >-
+            Whether the proxy is on. A proxy that is off, or insecure (`tls.insecure` true), or on a
+            disabled node holds no reference to the Certs its `tls` names, so they can be deleted;
+            turning it on, or making it secure, checks them again.
+          type: boolean
+          example: true
+        address:
+          type: string
+          description: IPv4 or IPv6 address of the node's admin API. Required when `enabled` is true.
+          example: "127.0.0.1"
+          x-oapi-codegen-extra-tags:
+            validate: required_if=Enabled true,omitnil,ip
+            err: "must be a valid IP address and is required when enabled is true"
+        port:
+          type: integer
+          example: 31000
+          minimum: 1024
+          maximum: 65535
+          x-oapi-codegen-extra-tags:
+            validate: required_if=Enabled true,omitnil,min=1024,max=65535
+            err: "must be between 1024-65535 and is required when enabled is true"
+        tls:
+          $ref: '#/components/schemas/TLSClientConfig'
+          x-oapi-codegen-extra-tags:
+            validate: required
+            err: "must be specified"
+    TLSClientConfig:
+      type: object
+      required:
+        - insecure
+      properties:
+        insecure:
+          type: boolean
+          example: false
+        skipAllVerification:
+          type: boolean
+          example: false
+        skipHostnameVerification:
+          type: boolean
+          example: false
+        minVersion:
+          type: string
+          enum: ["tls1.2", "tls1.3"]
+          example: "tls1.3"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=tls1.2 tls1.3
+            err: "must be one of tls1.2 or tls1.3"
+        certKey:
+          description: >-
+            The Cert whose certificate and key the proxy presents to the node's Envoy admin API. It
+            must hold a key pair (`cert` and `key`). The Cert must be shared with the resource's
+            workspace (its own workspace, or one its sharing admits). A Cert of the wrong kind fails
+            an admin change that leaves the node enabled with its proxy on, with a message naming the
+            Cert and the field. An insecure proxy (`insecure` true) uses no Cert, so `certKey` is
+            refused with 400 when `insecure` is true.
+          type: string
+          example: "018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05"
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required_if=Insecure false,excluded_if=Insecure true,omitnil,uuid
+            err: "required when insecure is false, not allowed when insecure is true, must be a valid uuid"
+        rootCAs:
+          description: >-
+            The Certs whose CA chains verify the certificate the node's Envoy admin API presents. Each
+            must hold a CA chain (`caCertChain`), even when `skipAllVerification` is true. Each Cert
+            must be shared with the resource's workspace (its own workspace, or one its sharing
+            admits). A Cert of the wrong kind fails an admin change that leaves the node enabled with
+            its proxy on, with a message naming the Cert and the field. Required when `insecure` is
+            false, unless `skipAllVerification` is true: a proxy that skips all verification needs no
+            root CAs, and Certs given then are still checked. An insecure proxy (`insecure` true) uses
+            no Cert, so `rootCAs` is refused with 400 when `insecure` is true.
+          type: array
+          example: ["018f4d2e-a2c3-7d44-8b5f-7e5c9b3d2f16"]
+          minItems: 1
+          maxItems: 5
+          x-oapi-codegen-extra-tags:
+            validate: excluded_if=Insecure true,omitnil,min=1,max=5,dive,uuid
+            err: "required when insecure is false and skipAllVerification is not true, not allowed when insecure is true; 1-5 valid uuids"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    TLSServerConfig:
+      required:
+        - insecure
+      type: object
+      properties:
+        insecure:
+          type: boolean
+          example: false
+        minVersion:
+          type: string
+          enum: ["tls1.2", "tls1.3"]
+          example: "tls1.3"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,oneof=tls1.2 tls1.3
+            err: "must be one of tls1.2 or tls1.3"
+        certKey:
+          description: >-
+            The Cert whose certificate and key the server presents to connecting proxies. It must hold
+            a key pair (`cert` and `key`). Required when `insecure` is false; an insecure server uses
+            no Cert, so `certKey` is refused with 400 when `insecure` is true. To switch a server to
+            insecure with a PATCH, set `certKey`, `clientAuthType` and `clientCAs` to null in the same
+            `tls` object. The Cert must be shared with the resource's workspace (its own workspace, or one
+            its sharing admits). A Cert of the wrong kind fails a change that leaves the server
+            enabled, with a message naming the Cert and the field.
+          type: string
+          example: "018f4d2e-9b1a-7c22-9f3e-6d4b8a2c1e05"
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required_if=Insecure false,excluded_if=Insecure true,omitnil,uuid
+            err: "required when insecure is false, not allowed when insecure is true, must be a valid uuid"
+        clientAuthType:
+          description: >-
+            How the server treats client certificates from connecting proxies. Refused with 400 when
+            `insecure` is true.
+          type: string
+          enum: ["noClientCert", "requestClientCert", "requireAnyClientCert", "verifyClientCertIfGiven", "verifyClientCert" ]
+          example: "verifyClientCert"
+          x-oapi-codegen-extra-tags:
+            validate: excluded_if=Insecure true,omitnil,oneof=noClientCert requestClientCert requireAnyClientCert verifyClientCertIfGiven verifyClientCert
+            err: "not allowed when insecure is true, must be a valid client auth type"
+        clientCAs:
+          description: >-
+            The Certs whose CA chains verify the client certificates connecting proxies present. Each
+            must hold a CA chain (`caCertChain`). Each Cert must be shared with the resource's
+            workspace (its own workspace, or one its sharing admits). A Cert of the wrong kind fails a
+            change that leaves the server enabled, with a message naming the Cert and the field.
+            Refused with 400 when `insecure` is true, since an insecure server uses no Cert.
+          type: array
+          example: ["018f4d2e-a2c3-7d44-8b5f-7e5c9b3d2f16"]
+          minItems: 1
+          maxItems: 5
+          x-oapi-codegen-extra-tags:
+            validate: required_if=ClientAuthType verifyClientCertIfGiven,required_if=ClientAuthType verifyClientCert,excluded_if=Insecure true,omitnil,omitempty,min=1,max=5,dive,uuid
+            err: "required when clientAuthType is verifyClientCertIfGiven or verifyClientCert, not allowed when insecure is true, must be a valid uuid"
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    CertAdminResponse:
+      allOf:
+        - $ref: '#/components/schemas/CertAdmin'
+    Response:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          example: 200
+        message:
+          type: string
+          example: "Update successful"
+        uuid:
+          type: string
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+        versionID:
+          type: integer
+          format: int64
+          example: 411
+        queueUuid:
+          type: string
+          description: Present when this response's operation was enqueued
+            rather than applied synchronously (code 202) - poll
+            GET .../queue/{queueUuid} on the resource's own endpoint for
+            status.
+          example: "018f4d2e-c1a2-7e55-9c6a-8f6d0c4e3a99"
+    Error:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          example: "must be within 1-128 chars"
+        field:
+          type: string
+          example: "name"
+    ClusterSyncStatus:
+      type: object
+      properties:
+        syncedToAllMembers:
+          type: boolean
+          example: false
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClusterSyncStatusDetail'
+    ClusterSyncStatusDetail:
+      type: object
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID
+          example: "member2"
+        versionsBehind:
+          type: integer
+          format: int64
+          description: Number of versions behind
+          example: 1
+        errorMessage:
+          type: string
+          description: Detailed description of processing error
+          example: "context deadline exceeded while applying snapshot"
+    SyncStatus:
+      type: object
+      description: Status of which Cluster members have applied this resource
+      properties:
+        appliedTo:
+          type: integer
+          description: Number of cluster members the resource has been applied to
+        outOf:
+          type: integer
+          description: Total cluster members
+        errors:
+          type: integer
+          description: Number of cluster members the resource couldn't be applied to or caused an error during processing the resource
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncStatusDetail'
+    SyncStatusDetail:
+      type: object
+      properties:
+        memberId:
+          type: string
+          description: Cluster member ID
+        versionsBehind:
+          type: integer
+          format: int64
+          description: Number of versions behind
+        errorMessage:
+          type: string
+          description: Detailed description of processing error
+    RuntimeStatus:
+      type: object
+      properties:
+        upOnAllMembers:
+          type: boolean
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeStatusDetail'
+    RuntimeStatusDetail:
+      type: object
+      properties:
+        memberId:
+          type: string
+        status:
+          type: string
+          enum: ["unknown", "up", "down", "error"]
+        errorMessage:
+          type: string
+        atSnapshotVersion:
+          type: integer
+          format: int64
+    ApplyStatus:
+      type: object
+      properties:
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        unused:
+          type: integer
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplyStatusDetail'
+    ApplyStatusDetail:
+      type: object
+      properties:
+        memberId:
+          type: string
+        status:
+          type: string
+          enum: ["unused", "succeeded", "failed"]
+        message:
+          type: string
+    LogLevel:
+      type: string
+      enum: ["error", "warn", "info", "debug", "trace"]
+    XdsResourceType:
+      type: string
+      description: The 11 values `envoy_config.yaml`'s `ConfigEnvoyResource.type`
+        may take (see its own description for details on each). Extracted
+        as a named schema here (not in `envoy_config.yaml` itself) so
+        `WorkspaceAdmin.allowedXdsResourceTypes` (workspaces.yaml) can
+        reference the same value list without duplicating it and without
+        one resource spec importing another - only `common.yaml` is
+        imported across spec files.
+      enum: ["envoy.config.listener.v3.Listener",
+             "envoy.config.route.v3.RouteConfiguration",
+             "envoy.config.route.v3.ScopedRouteConfiguration",
+             "envoy.config.route.v3.VirtualHost",
+             "envoy.config.cluster.v3.Cluster",
+             "envoy.config.endpoint.v3.ClusterLoadAssignment",
+             "envoy.extensions.transport_sockets.tls.v3.Secret",
+             "envoy.service.runtime.v3.Runtime",
+             "evtura.v1.Secret.Cert",
+             "evtura.v1.RouteSet",
+             "evtura.v1.VirtualHostTls"]
+    OtelComponentType:
+      type: string
+      description: The 6 values `otel_config.yaml`'s `component.componentType`
+        may take (receiver, processor, exporter, connector, extension,
+        servicePipeline). Extracted as a named schema here (not in
+        `otel_config.yaml` itself) so `WorkspaceAdmin.allowedOtelComponentTypes`
+        (workspaces.yaml) can reference the same value list without
+        duplicating it and without one resource spec importing another -
+        only `common.yaml` is imported across spec files.
+      enum: ["receiver", "processor", "exporter",
+             "connector", "extension", "servicePipeline"]
+    PortRange:
+      type: object
+      properties:
+        min:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+        max:
+          type: integer
+          minimum: 1024
+          maximum: 65535
+    VersionError:
+      type: object
+      required:
+        - memberID
+        - type
+        - error
+      properties:
+        memberID:
+          type: string
+        error:
+          type: string
+    ValidationStatusType:
+      type: string
+      description: >-
+        Result of a connectivity/content check. `pending` until the check
+        has been processed. `error` means the check itself could not be
+        completed (e.g. the target was unreachable), distinct from `fail`
+        (the target responded, but the response was rejected).
+      enum: ["pending", "success", "fail", "error"]
+    ValidationStatus:
+      type: object
+      description: Result of a validation check, e.g. an AI-provider/model
+        connectivity check.
+      properties:
+        status:
+          $ref: '#/components/schemas/ValidationStatusType'
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+  parameters:
+    uuid:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+    forceDelete:
+      name: forceDelete
+      in: query
+      schema:
+        type: boolean
+    workspaceOptional:
+      name: workspace
+      in: query
+      schema:
+        type: string
+    workspace:
+      name: workspace
+      in: query
+      required: true
+      description: Workspace to list resources in. Every list endpoint is scoped
+        to exactly one workspace per request.
+      schema:
+        type: string
+    offset:
+      name: offset
+      in: query
+      description: Number of items to skip before returning the results.
+      schema:
+        type: integer
+    limit:
+      name: limit
+      in: query
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+    orderBy:
+      name: orderBy
+      in: query
+      description: Comma separated field names to order the result on.
+      schema:
+        type: string
+    orderDirection: 
+      name: orderDirection
+      in: query
+      description: Ascending or descending.
+      schema:
+        type: string
+        enum:
+          - asc
+          - desc
+    fields:
+      name: fields
+      in: query
+      description: Comma separated fields to be included in the output.
+      schema:
+        type: string
+    filter:
+      name: filter
+      in: query
+      description: Filter to be applied to the result.
+      schema:
+        type: string
+    betafilter:
+      name: betafilter
+      in: query
+      description: Filter to be applied to the result.
+      schema:
+        type: string
+    draft:
+      name: draft
+      in: query
+      description: Whether to include draft resources.
+      schema:
+        type: boolean 
+    draftVersion:
+      name: draftVersion
+      in: query
+      description: Whether to include draft versions.
+      schema:
+        type: integer
+        format: int64
+    validate:
+      name: validate
+      in: query
+      description: Whether to validate the input.
+      schema:
+        type: boolean 
+    versionID:
+      name: versionID
+      in: query
+      description: VersionID of the resource.
+      schema:
+        type: integer
+        format: int64
+    version:
+      name: version
+      in: path
+      description: Version of the resource.
+      schema:
+        type: integer
+        format: int64
+  responses:
+    Response:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Response"      
+    defaultError:
+      description: Error occured.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              schema:
+                $ref: "#/components/schemas/Error"

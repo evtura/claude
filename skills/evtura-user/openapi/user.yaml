@@ -1,0 +1,827 @@
+# Copyright © 2026 Evtura LLC.
+# SPDX-License-Identifier: Apache-2.0
+
+openapi: 3.0.0
+info:
+  title: User management API
+  description: >-
+    API specification for managing Users, their API keys, and RBAC access grants.
+
+    Every request body may hold only the fields its schema lists. A body with any
+    other field, such as a read-only field copied from a GET response, is refused
+    with 400.
+  version: 1.0.0
+servers:
+  - url: /api/v1
+
+paths:
+  /users:
+    get:
+      description: Return the list of Users.
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/offset"
+        - $ref: "./common.yaml#/components/parameters/limit"
+        - $ref: "./common.yaml#/components/parameters/orderBy"
+        - $ref: "./common.yaml#/components/parameters/filter"
+      responses:
+        "200":
+          description: List of Users.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    post:
+      description: Create a new User.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUserProvidedPost"
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response" 
+  /users/{userName}:
+    get:
+      description: Get the specified User.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      responses:
+        "200":
+          description: Successfully returned the specified User.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the User.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUserProvidedPut"
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the User via an RFC 7396 JSON Merge
+        Patch document - any subset of UserUserProvidedPut's fields; a
+        field set to `null` resets it. Applied synchronously, unlike the
+        queue-backed resources' PATCH - responds `200` like PUT above, not
+        `202`.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of UserUserProvidedPut's fields.
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    delete:
+      description: Delete the specified resource
+      parameters:
+        - $ref: "#/components/parameters/userName"
+        - $ref: "./common.yaml#/components/parameters/forceDelete"
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /users/{userName}/admin:
+    get:
+      description: Get the resource admin settings
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      responses:
+        "200":
+          description: Successfully returned the resource admin settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdmin"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    put:
+      description: Update the resource admin settings
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAdmin'
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+    patch:
+      description: Partially update the resource admin settings via an
+        RFC 7396 JSON Merge Patch document - any subset of UserAdmin's
+        fields, including `roles`/`acl` (unlike PUT, a caller changing
+        only `locked`/`disabled` does not need to resend the complete
+        current `roles`/`acl` arrays - see UserAdmin's own schema
+        description). Applied synchronously, unlike the queue-backed
+        resources' PATCH - responds `200` like PUT above, not `202`.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: RFC 7396 JSON Merge Patch document - any subset
+                of UserAdmin's fields.
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /users/{userName}/api-keys:
+    post:
+      description: >-
+        Create a new API key for the specified user, up to 10 keys per
+        user. A user may create keys for itself, whatever its roles.
+        Creating a key for
+        another user needs user-admin access (`user-admin-manager`,
+        `all-resources-admin-manager`, or an ACL entry on `user-admin`),
+        since a key acts with every permission of its user. Only the admin
+        user may create keys for the admin user. A locked user can't
+        create or revoke keys (423), though its existing keys keep working.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyUserProvided"
+      responses:
+        "200":
+          description: Successfully created the API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response" 
+    get:
+      description: >-
+        List the specified user's API keys (metadata only; a key's value is
+        shown once, when it is created). A user may list its own keys,
+        whatever its roles. Listing another user's keys needs read
+        access to users.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+      responses:
+        "200":
+          description: Successfully returned the user's API keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+  /users/{userName}/api-keys/{apiKeyUuid}:
+    delete:
+      description: >-
+        Revoke the specified API key of the specified user. A user may
+        revoke its own keys, whatever its roles, including the key making
+        the request. Revoking another user's key needs user-admin
+        access (`user-admin-manager`, `all-resources-admin-manager`, or an
+        ACL entry on `user-admin`). Only the admin user may revoke the
+        admin user's keys. The admin user's last key that hasn't expired
+        can't be revoked (400): create another admin key first. A locked
+        user can't create or revoke keys (423), though its existing keys
+        keep working.
+      parameters:
+        - $ref: "#/components/parameters/userName"
+        - name: apiKeyUuid
+          in: path
+          required: true
+          schema:
+            type: string 
+      responses:
+        "200":
+          $ref: "./common.yaml#/components/responses/Response"
+        "400":
+          $ref: "./common.yaml#/components/responses/Response"
+        "401":
+          $ref: "./common.yaml#/components/responses/Response"
+        "403":
+          $ref: "./common.yaml#/components/responses/Response"
+        "404":
+          $ref: "./common.yaml#/components/responses/Response"
+        "423":
+          $ref: "./common.yaml#/components/responses/Response"
+        "500":
+          $ref: "./common.yaml#/components/responses/Response"
+        "503":
+          $ref: "./common.yaml#/components/responses/Response"
+components:
+  parameters:
+    userName:
+      name: userName
+      in: path
+      required: true
+      description: Username identifying the user.
+      example: "otto"
+      schema:
+        type: string
+  schemas:
+    UserList:
+      type: object
+      required:
+        - offset
+        - limit
+        - total
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserForList"
+    User:
+      allOf:
+        - $ref: "#/components/schemas/UserSystemGenerated"
+        - $ref: "#/components/schemas/UserUserProvidedPost"
+    UserForList:
+      type: object
+      required:
+        - userName
+      properties:
+        userName:
+          type: string
+          description: Unique username identifying this user. Used as the
+            path identifier for all `/users/{userName}` endpoints.
+          example: "otto"
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the user's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `synced` instead.
+          example: 411
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: The user is disabled. Its record is kept, but every
+            one of its API keys is refused with 401 until it is enabled again.
+          example: false
+        firstName:
+          type: string
+          description: User first name.
+          example: "Otto"
+        lastName:
+          type: string
+          description: User last name.
+          example: "von Bismarck"
+        email:
+          type: string
+          description: User email address.
+          example: "otto@example.com"
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created.
+          example: "2026-01-10T08:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was last updated.
+          example: "2026-01-18T09:15:00Z"
+        deletedAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was deleted. Only set for
+            soft-deleted resources.
+          example: "2026-02-05T12:00:00Z"
+        synced:
+          type: boolean
+          description: Whether the user's current version has been applied
+            to all cluster members. Equivalent to
+            `clusterSyncStatus.syncedToAllMembers` on the single-resource view;
+            fetch the resource directly for details on any lagging members.
+          example: true
+    UserUserProvidedPost:
+      allOf:
+        - $ref: "#/components/schemas/UserUserProvidedPut"
+        - type: object
+          required:
+            - userName
+          properties:
+            userName:
+              type: string
+              description: |
+                User name
+              example: otto
+              minLength: 1
+              maxLength: 48
+              pattern: "^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$"
+              x-oapi-codegen-extra-tags:
+                validate: required,min=1,max=48
+                err: must be specified, must be within 1-48 chars and can only contain letters, numbers, and hyphens. It can't start/end with a hyphen
+    UserUserProvidedPut:
+      type: object
+      required:
+      properties:
+        firstName:
+          type: string
+          description: |
+            User first name
+          example: Otto
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: must be within 1-128 chars
+        lastName:
+          type: string
+          description: |
+            User last name
+          example: "von Bismarck"
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: must be within 1-128 chars
+        email:
+          type: string
+          description: |
+            User email
+          example: otto@example.com
+          minLength: 1
+          maxLength: 128
+          pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,email,min=1,max=128
+            err: must be a valid email address within 1-128 chars
+    UserSystemGenerated:
+      type: object
+      properties:
+        versionId:
+          type: integer
+          format: int64
+          description: Identifier of the user's current version. Higher
+            values indicate newer versions, but values are not sequential
+            (e.g. version 100 may be followed by 411). Used internally to
+            determine how far behind a cluster member's applied version is;
+            most users should rely on `clusterSyncStatus` instead.
+          example: 411
+        versionTrigger:
+          $ref: './common.yaml#/components/schemas/VersionTrigger'
+          description: Reason the current version was created.
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created
+          example: "2026-01-10T08:00:00Z"
+        updatedAt:
+          type: string
+          description: Updated time
+          format: date-time
+          example: "2026-01-18T09:15:00Z"
+        deletedAt:
+          type: string
+          description: Deleted time
+          format: date-time
+          example: "2026-02-05T12:00:00Z"
+        locked:
+          type: boolean
+          description: Locks the resource. Resource cannot be modified further,
+            but the existing resource configuration is applied and live on the system
+          example: false
+        disabled:
+          type: boolean
+          description: The user is disabled. Its record is kept, but every
+            one of its API keys is refused with 401 until it is enabled again.
+          example: false
+        clusterSyncStatus:
+          $ref: "./common.yaml#/components/schemas/ClusterSyncStatus"
+          description: Cluster-wide sync status for the user's current
+            version, including whether it has been applied to all cluster
+            members and details for any members that are lagging behind.
+    UserAdmin:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ResourceAdminSettingsBase'
+        - type: object
+          description: >-
+            Disabling a user refuses every one of its API keys with 401
+            until it is enabled again. Locking a user freezes its record and
+            its keys (none can be created or revoked), but its existing keys
+            keep working.
+            roles and acl are full-replace on PUT, same as locked/disabled -
+            a caller changing only locked/disabled must still resend the
+            complete current roles/acl arrays, or risk wiping them.
+          properties:
+            roles:
+              type: array
+              description: The user's role grants. Each entry assigns one of
+                the static catalog roles below, optionally scoped to a single
+                workspace.
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,dive
+              items:
+                $ref: "#/components/schemas/UserRoleGrant"
+            acl:
+              type: array
+              description: One-off permission grants directly to this user,
+                for access that doesn't fit one of the static roles above.
+                Unlike a role, an ACL entry names the resource/actions
+                directly rather than pulling from a predefined bundle.
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,dive
+              items:
+                $ref: "#/components/schemas/UserAclGrant"
+    UserRoleGrantWorkspaces:
+      type: object
+      description: Selects which workspace(s) a domain-scoped UserRoleGrant
+        applies to.
+      required: [type]
+      properties:
+        type:
+          type: string
+          description: selectedWorkspaces scopes the grant to exactly the
+            workspaces listed in `selected`, present at grant time only.
+            allWorkspaces scopes the grant to every workspace, including
+            ones created after the grant - true wildcard scope, not a
+            snapshot.
+          enum: [selectedWorkspaces, allWorkspaces]
+          example: "selectedWorkspaces"
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=selectedWorkspaces allWorkspaces
+            err: "must be selectedWorkspaces or allWorkspaces"
+        selected:
+          type: array
+          description: Workspace UUIDs this grant applies to. Required and
+            non-empty when type is selectedWorkspaces. Ignored (may be
+            omitted or empty) when type is allWorkspaces. Each workspace
+            must exist; otherwise the update is rejected with 400.
+          items:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          example: ["018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"]
+          x-oapi-codegen-extra-tags:
+            validate: omitempty,dive,uuid
+    UserRoleGrant:
+      type: object
+      description: One entry of UserAdmin.roles.
+      required: [role]
+      properties:
+        role:
+          type: string
+          description: >-
+            Name of a predefined, non-user-editable permission
+            bundle from the static role catalog. `<resource>-editor`
+            grants read+update only (get/put, plus patch where that
+            resource has a PATCH route) — no create, no delete;
+            `<resource>-manager` grants full CRUD (get/post/put/delete)
+            on that resource type; `<resource>-admin-manager` grants the
+            same as manager, plus full CRUD on that resource's `/admin`
+            sub-endpoint (locked/disabled/sharing settings) —
+            admin implies full control, it does not replace the
+            base manager grant. Editor exists so a user can be granted
+            read+update access on an existing resource without also
+            getting delete/create — granting manager or admin-manager
+            always implies delete access, and deleting a resource
+            bypasses its own disabled flag, so only editor (or a
+            narrower ACL grant) rules out deleting a disabled resource
+            to recreate/reactivate it. `ai-provider-admin-manager`
+            adds the provider's `/admin` sub-endpoint, like the other
+            admin-manager roles. The `ai-model-*` roles grant no access:
+            AI models are read and changed through their AI provider, so
+            use the `ai-provider-*` roles. `user-manager` manages
+            users (create, read, update, delete) but neither other users'
+            API keys nor their admin settings: creating or revoking
+            another user's keys needs user-admin access
+            (`user-admin-manager`, `all-resources-admin-manager`, or an ACL
+            entry on `user-admin`), since a key acts with every permission
+            of its user; `all-resources-manager` doesn't cover it either.
+            Every user may list, create and revoke its own keys whatever
+            its roles.
+            `user-manager`, `workspace-manager`,
+            `otel-settings-manager`, and
+            `mcp-server-user` (and their editor/admin-manager
+            counterparts where applicable) are global (not
+            workspace-scoped), since Users, Workspaces, the otel
+            settings, and the MCP interface itself aren't scoped to a
+            workspace. `mcp-server-user` only gates whether the MCP
+            endpoint is reachable at all — it grants no resource
+            permissions of its own, and has no editor/admin-manager
+            counterpart. `otel-settings-manager` also has no
+            editor/admin-manager counterpart: the otel settings are a
+            singleton GET/PUT-only resource, so manager is already the
+            least-privileged tier. `all-resources-manager` /
+            `all-resources-admin-manager` / `all-resources-editor`
+            bundle manager/admin-manager/editor access across every
+            resource type (certs, envoy servers/nodes/configs, otel
+            configs, AI providers, validation workflow definitions and
+            subflows, users, workspaces), but do not cover
+            `otel-settings-manager`/`mcp-server-user`. AI providers, the
+            global validation workflow definitions and subflows
+            (`/validation/workflow/...`) and users aren't checked
+            against a single workspace, so a domain-scoped role's
+            `selectedWorkspaces` grant gives no access to them: only an
+            `allWorkspaces` grant does. Any role grant or ACL entry in a
+            workspace lets the user list and read that workspace and its
+            AI provider list (`/workspaces/{uuid}/ai-providers`), but not
+            change it; a domain-scoped role granted for `allWorkspaces`
+            lets the user list and read every workspace. A
+            `selectedWorkspaces` grant of an `all-resources-*` role
+            covers certs, envoy servers/nodes/configs, otel configs and
+            the validation workflows under
+            `/workspaces/validation/workflow/...` in the listed
+            workspaces.
+          enum: [user-editor, user-manager, user-admin-manager,
+                 workspace-editor, workspace-manager, workspace-admin-manager,
+                 envoy-server-editor, envoy-server-manager, envoy-server-admin-manager,
+                 envoy-node-editor, envoy-node-manager, envoy-node-admin-manager,
+                 envoy-config-editor, envoy-config-manager, envoy-config-admin-manager,
+                 otel-config-editor, otel-config-manager, otel-config-admin-manager,
+                 cert-editor, cert-manager, cert-admin-manager,
+                 ai-provider-editor, ai-provider-manager, ai-provider-admin-manager,
+                 ai-model-editor, ai-model-manager,
+                 validation-workflow-editor, validation-workflow-manager, validation-workflow-admin-manager,
+                 otel-settings-manager,
+                 mcp-server-user,
+                 all-resources-editor, all-resources-manager, all-resources-admin-manager]
+          example: "envoy-server-admin-manager"
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=user-editor user-manager user-admin-manager workspace-editor workspace-manager workspace-admin-manager envoy-server-editor envoy-server-manager envoy-server-admin-manager envoy-node-editor envoy-node-manager envoy-node-admin-manager envoy-config-editor envoy-config-manager envoy-config-admin-manager otel-config-editor otel-config-manager otel-config-admin-manager cert-editor cert-manager cert-admin-manager ai-provider-editor ai-provider-manager ai-provider-admin-manager ai-model-editor ai-model-manager validation-workflow-editor validation-workflow-manager validation-workflow-admin-manager otel-settings-manager mcp-server-user all-resources-editor all-resources-manager all-resources-admin-manager
+            err: "must be a valid role name"
+        workspaces:
+          $ref: '#/components/schemas/UserRoleGrantWorkspaces'
+          description: Required for domain-scoped roles (every role except
+            `user-editor`/`user-manager`/`user-admin-manager`,
+            `workspace-editor`/`workspace-manager`/`workspace-admin-manager`,
+            `otel-settings-manager`, and
+            `mcp-server-user`); ignored entirely for roles that aren't
+            domain-scoped.
+    UserAclGrant:
+      type: object
+      description: One entry of UserAdmin.acl.
+      required: [resource, actions]
+      properties:
+        resource:
+          type: string
+          description: Resource type this grant applies to. The
+            `-admin` suffixed values (e.g. `workspace-admin`) refer
+            to that resource's `/admin` sub-endpoint
+            (locked/disabled/sharing settings), which is a distinct
+            grantable object from the base resource. `mcp` gates
+            whether the MCP endpoint is reachable at all — it is
+            not a resource permission and has no `-admin` variant.
+          enum: [workspace, workspace-admin, user, user-admin,
+                 envoy-server, envoy-server-admin, envoy-node, envoy-node-admin,
+                 envoy-config, envoy-config-admin, otel-config, otel-config-admin,
+                 cert, cert-admin, otel-settings, mcp]
+          example: "otel-config"
+          x-oapi-codegen-extra-tags:
+            validate: required,oneof=workspace workspace-admin user user-admin envoy-server envoy-server-admin envoy-node envoy-node-admin envoy-config envoy-config-admin otel-config otel-config-admin cert cert-admin otel-settings mcp
+            err: "must be a valid resource name"
+        actions:
+          type: array
+          description: HTTP-verb-shaped operations this grant
+            allows on the resource. `"*"` grants every action
+            (get/post/put/delete) in one entry, equivalent to
+            listing all four individually.
+          example: ["get"]
+          minItems: 1
+          items:
+            type: string
+            enum: [get, post, put, delete, "*"]
+          x-oapi-codegen-extra-tags:
+            validate: required,min=1,dive,oneof=get post put delete *
+            err: "must be at least one of get, post, put, delete, or *"
+        workspace:
+          type: string
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,uuid
+          description: UUID of the workspace this ACL grant is
+            scoped to. Required for `envoy-server`, `envoy-node`,
+            `envoy-config`, `otel-config`, `cert` and their `-admin`
+            values; must be omitted for `workspace`,
+            `workspace-admin`, `user`, `user-admin`,
+            `otel-settings` and `mcp`. The workspace must exist. An
+            entry that breaks either rule, or an ACL that lists the
+            same resource, workspace and action twice, is refused
+            with 400 and nothing is changed.
+          example: "018f4d2e-7c3a-7c11-89d4-e3b2a1f0e5c6"
+    ApiKeyUserProvided:
+      type: object
+      required:
+      properties:
+        description:
+          type: string
+          description: Description of this API key, e.g. its intended purpose.
+          example: "CI pipeline key"
+          minLength: 1
+          maxLength: 128
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=128
+            err: must be within 1-128 chars
+        expiresIn:
+          type: string
+          description: How long the key is valid for from creation, as a
+            positive Go duration (for example "720h" or "30m"; not an
+            ISO-8601 duration). Omit it for a key that never expires. Zero,
+            a negative value, or a value that doesn't parse is refused with
+            400.
+          example: "720h"
+          pattern: "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+    ApiKey:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Unique identifier for the API key.
+          example: "018f4d2e-e607-7188-9c8d-a2f9a4f16d5a"
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          x-oapi-codegen-extra-tags:
+            validate: required,uuid
+            err: "must be specified and be a valid uuid"
+        description:
+          type: string
+          description: Description of this API key, e.g. its intended purpose.
+          example: "CI pipeline key"
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource was created
+          example: "2026-01-10T08:00:00Z"
+        expiresAt:
+          type: string
+          format: date-time
+          description: Timestamp when this resource will expire
+          example: "2026-02-09T08:00:00Z"
+    ApiKeyResponse:
+      allOf:
+        - $ref: "./common.yaml#/components/schemas/Response"
+        - type: object
+          required:
+            - apiKey
+          properties:
+            apiKey:
+              type: string
+              description: The plaintext API key token. Only the hash is
+                persisted server-side, so this value is returned once, here,
+                at creation time — it cannot be retrieved again afterward.
+              example: "cJ3fA9v_XvQ2K7mZpR1eD8yT6uL0sN4hB5wC3iG9oPk"
+            expiresAt:
+              type: string
+              format: date-time
+              description: Timestamp when this key will expire. Omitted if
+                the key never expires.
+              example: "2026-02-09T08:00:00Z"
+    ApiKeyList:
+      type: array
+      description: List of the user's API keys. Never includes key material —
+        only metadata about each key.
+      items:
+        $ref: "#/components/schemas/ApiKey"

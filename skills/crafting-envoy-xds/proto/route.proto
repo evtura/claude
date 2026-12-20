@@ -1,0 +1,202 @@
+// Excerpted from the Envoy API (https://github.com/envoyproxy/envoy).
+// Copyright Envoy Project Authors. Modified (trimmed) by Evtura LLC.
+// SPDX-License-Identifier: Apache-2.0
+
+// Trimmed excerpt, vendored from the pinned Envoy v1.40.0 API for offline
+// reference — see reference/route.md for the full discussion. Comments
+// are copied verbatim (not reworded) but long ones are truncated with
+// "...". `Route`/`RouteMatch`/`RouteAction` are large upstream (RouteAction
+// alone is ~658 lines — traffic shadowing, hashing policy, upgrades,
+// internal redirects, rate limiting, and more) so only the fields this
+// skill discusses are kept. See the full source for everything else.
+//
+// Full upstream source (untrimmed, with prose docs):
+//   envoy/config/route/v3/route.proto              (RouteConfiguration)
+//   envoy/config/route/v3/route_components.proto   (VirtualHost, Route, RouteMatch, RouteAction)
+//   envoy/config/route/v3/scoped_route.proto        (ScopedRouteConfiguration)
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/route/v3/route.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/route/v3/route_components.proto
+//   https://www.envoyproxy.io/docs/envoy/v1.40.0/api-v3/config/route/v3/scoped_route.proto
+
+syntax = "proto3";
+
+package envoy.config.route.v3;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/wrappers.proto";
+import "validate/validate.proto";
+
+message RouteConfiguration {
+  // The name of the route configuration. For example, it might match
+  // `route_config_name` in
+  // extensions.filters.network.http_connection_manager.v3.Rds.
+  string name = 1;
+
+  // An array of virtual hosts that make up the route table.
+  repeated VirtualHost virtual_hosts = 2;
+
+  // ...many more fields not discussed in reference/route.md: vhds,
+  // internal_only_headers, response_headers_to_add/remove,
+  // validate_clusters, max_direct_response_body_size_bytes,
+  // cluster_specifier_plugins, and others — see the full source above.
+}
+
+message VirtualHost {
+  // The logical name of the virtual host. This is used when emitting certain
+  // statistics but is not relevant for routing.
+  string name = 1 [(validate.rules).string = {min_len: 1}];
+
+  // A list of domains (host/authority header) that will be matched to this
+  // virtual host. Wildcard hosts are supported in the suffix or prefix form.
+  // ... The special wildcard `*` matches any domain. Only a single virtual
+  // host in the entire route configuration can match on `*`.
+  repeated string domains = 2 [(validate.rules).repeated = {min_items: 1}];
+
+  // The list of routes that will be matched, in order, for incoming requests.
+  // The first route that matches will be used.
+  // Only one of this and `matcher` can be specified.
+  repeated Route routes = 3;
+
+  // ...many more fields not discussed in reference/route.md:
+  // require_tls, virtual_clusters, rate_limits, cors,
+  // request/response_headers_to_add/remove, and others — see full source.
+}
+
+message Route {
+  // Name for the route.
+  string name = 14;
+
+  // Route matching parameters.
+  RouteMatch match = 1 [(validate.rules).message = {required: true}];
+
+  oneof action {
+    option (validate.required) = true;
+
+    // Route request to some upstream cluster.
+    RouteAction route = 2;
+
+    // Return a redirect.
+    RedirectAction redirect = 3;
+
+    // Return an arbitrary HTTP response directly, without proxying.
+    DirectResponseAction direct_response = 7;
+
+    // [#not-implemented-hide:]
+    // A filter-defined action (e.g., it could dynamically generate the RouteAction).
+    FilterAction filter_action = 17;
+
+    // [#not-implemented-hide:]
+    // An action used when the route will generate a response directly,
+    // without forwarding to an upstream host. ...
+    NonForwardingAction non_forwarding_action = 18;
+  }
+
+  // ...metadata, decorator, typed_per_filter_config, request/response
+  // header mutations, and others — see full source.
+}
+
+message RouteMatch {
+  oneof path_specifier {
+    option (validate.required) = true;
+
+    // If specified, the route is a prefix rule meaning that the prefix must
+    // match the beginning of the `:path` header.
+    string prefix = 1;
+
+    // If specified, the route is an exact path rule meaning that the path must
+    // exactly match the `:path` header once the query string is removed.
+    string path = 2;
+
+    // If specified, the route is a regular expression rule meaning that the
+    // regex must match the `:path` header once the query string is removed. ...
+    type.matcher.v3.RegexMatcher safe_regex = 10 [(validate.rules).message = {required: true}];
+
+    // If this is used as the matcher, the matcher will only match CONNECT or CONNECT-UDP requests. ...
+    ConnectMatcher connect_matcher = 12;
+
+    // If specified, the route is a path-separated prefix rule meaning that the
+    // `:path` header (without the query string) must either exactly match the
+    // `path_separated_prefix` or have it as a prefix, followed by `/`. ...
+    string path_separated_prefix = 14 [(validate.rules).string = {pattern: "^[^?#]+[^?#/]$"}];
+
+    // [#extension-category: envoy.path.match]
+    core.v3.TypedExtensionConfig path_match_policy = 15;
+  }
+
+  // ...case_sensitive, runtime_fraction, headers, query_parameters,
+  // grpc, tls_context, dynamic_metadata — see full source.
+}
+
+message RouteAction {
+  // The exclusive means of specifying which cluster (or clusters, for
+  // weighted/traffic-split routing) requests matching this route go to.
+  oneof cluster_specifier {
+    option (validate.required) = true;
+
+    // Indicates the upstream cluster to which the request should be routed to.
+    string cluster = 1 [(validate.rules).string = {min_len: 1}];
+
+    // Envoy will determine the cluster to route to by reading the value of the
+    // HTTP header named by cluster_header from the request headers. If the
+    // header is not found or the referenced cluster does not exist, Envoy will
+    // return a 404 response.
+    string cluster_header = 2
+        [(validate.rules).string = {min_len: 1 well_known_regex: HTTP_HEADER_NAME strict: false}];
+
+    // Multiple upstream clusters can be specified for a given route. The
+    // request is routed to one of the upstream clusters based on weights
+    // assigned to each cluster.
+    WeightedCluster weighted_clusters = 3;
+
+    // Name of the cluster specifier plugin to use to determine the cluster for requests on this route. ...
+    string cluster_specifier_plugin = 37;
+
+    // Custom cluster specifier plugin configuration to use to determine the cluster for requests
+    // on this route.
+    ClusterSpecifierPlugin inline_cluster_specifier_plugin = 39;
+  }
+
+  // ...cluster_not_found_response_code, metadata_match, prefix_rewrite,
+  // regex_rewrite, host_rewrite variants, timeout, retry_policy,
+  // request_mirror_policies, hash_policy, upgrade_configs,
+  // max_stream_duration, and many more — see full source above.
+}
+
+message ScopedRouteConfiguration {
+  // Specifies a key which is matched against the output of the
+  // scope_key_builder specified in the HttpConnectionManager. The matching
+  // is done per HTTP request and is dependent on the order of the fragments
+  // contained in the Key.
+  message Key {
+    message Fragment {
+      oneof type {
+        option (validate.required) = true;
+
+        // A string to match against.
+        string string_key = 1;
+      }
+    }
+
+    // The ordered set of fragments to match against. The order must match the
+    // fragments in the corresponding scope_key_builder.
+    repeated Fragment fragments = 1 [(validate.rules).repeated = {min_items: 1}];
+  }
+
+  // Whether the RouteConfiguration should be loaded on demand.
+  bool on_demand = 4;
+
+  // The name assigned to the routing scope.
+  string name = 1 [(validate.rules).string = {min_len: 1}];
+
+  // The resource name to use for a DiscoveryRequest to an RDS server to
+  // fetch the RouteConfiguration associated with this scope.
+  string route_configuration_name = 2
+      [(udpa.annotations.field_migrate).oneof_promotion = "route_config"];
+
+  // The RouteConfiguration associated with the scope.
+  RouteConfiguration route_configuration = 5
+      [(udpa.annotations.field_migrate).oneof_promotion = "route_config"];
+
+  // The key to match against.
+  Key key = 3 [(validate.rules).message = {required: true}];
+}

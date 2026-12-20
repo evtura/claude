@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "evtura": {
+      "command": "node",
+      "args": ["shim/dist/evtura-mcp-shim.cjs"],
+      "env": {
+        "EVTURA_CONFIG_FILE": "../demo/keys/claude.config.json"
+      },
+      "note": "This repo's own MCP server entry, set up for the demo — Claude Code picks it up automatically when you run `claude` from within this repo, no install step. Launches a local stdio shim (shim/dist/evtura-mcp-shim.cjs) that proxies to an Evtura™ deployment's remote MCP endpoint over Streamable HTTP, and points it at ../demo/keys/claude.config.json: the profiles file that the Evtura demo repo, checked out next to this one, writes when it deploys (an admin profile plus one per sample user, each reading its key from a file in that folder). So it only works with that local deployment, deployed and activated. No profile is active until you pick one (\"Use Evtura as Sam\"), unless the file names a \"defaultProfile\". The shim bundle is committed, so there is no build step. To connect to any other deployment, copy this entry into your own project or Claude config, change EVTURA_CONFIG_FILE to your own config file (or drop it to use ~/.evtura/claude/plugin/config.json), and use an absolute path to shim/dist/evtura-mcp-shim.cjs."
+    }
+  }
+}
